@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estudio de Mercado y Propuesta de Producto en 3 Verticales — Inteligencia Comex & Logística</title>
+<style>
+  @page {
+    size: A4;
+    margin: 5.5mm 9mm;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #0C1C23;
+    background: #F4F6F8;
+    font-size: 8.4pt;
+    line-height: 1.3;
+    padding: 18px 12px;
+  }
+  .doc-container {
+    max-width: 940px;
+    margin: 0 auto;
+    background: #FFFFFF;
+    border-radius: 14px;
+    border: 1px solid #DDE5EA;
+    box-shadow: 0 12px 32px rgba(12, 28, 35, 0.08);
+    padding: 20px 26px;
+  }
+  @media print {
+    body {
+      background: #FFFFFF;
+      padding: 0;
+    }
+    .doc-container {
+      max-width: 100%;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+    }
+    .page-break {
+      page-break-before: always;
+    }
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(135deg, #083A47 0%, #0D4F60 100%);
+    color: #FFFFFF;
+    padding: 10px 16px;
+    border-radius: 9px;
+    margin-bottom: 7px;
+  }
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .logo-box {
+    background: #FFFFFF;
+    color: #083A47;
+    padding: 6px 11px;
+    border-radius: 6px;
+    font-weight: 900;
+    font-size: 10.2pt;
+    letter-spacing: -0.03em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .logo-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #0D9488;
+    display: inline-block;
+  }
+  .header-title h1 {
+    font-size: 11.2pt;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+  }
+  .header-title p {
+    font-size: 7.6pt;
+    color: #A7F3D0;
+    font-weight: 500;
+    margin-top: 1px;
+  }
+  .header-badge {
+    text-align: right;
+    font-size: 7.2pt;
+    color: #E2E8F0;
+    line-height: 1.28;
+  }
+  .header-badge strong {
+    color: #FFFFFF;
+    font-size: 7.9pt;
+    display: block;
+  }
+  .summary-banner {
+    background: #F0F7F9;
+    border-left: 4px solid #083A47;
+    border-radius: 6px;
+    padding: 6px 11px;
+    margin-bottom: 7px;
+    font-size: 7.9pt;
+    line-height: 1.28;
+    color: #1E293B;
+  }
+  .summary-banner strong {
+    color: #083A47;
+  }
+  .sec-title {
+    font-size: 8.9pt;
+    font-weight: 800;
+    color: #083A47;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-bottom: 2px solid #083A47;
+    padding-bottom: 2px;
+    margin: 6px 0 4px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sec-title span {
+    font-size: 7.1pt;
+    font-weight: 600;
+    color: #4A606A;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 5px;
+    font-size: 7.6pt;
+  }
+  th {
+    background: #083A47;
+    color: #FFFFFF;
+    text-align: left;
+    padding: 3.5px 7px;
+    font-weight: 700;
+    font-size: 7.1pt;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  td {
+    padding: 3px 7px;
+    border-bottom: 1px solid #E2E8F0;
+    vertical-align: top;
+    color: #1E293B;
+    line-height: 1.23;
+  }
+  tr:nth-child(even) td {
+    background: #F8FAFC;
+  }
+  .pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 6.8pt;
+    font-weight: 700;
+  }
+  .pill-teal { background: #CCFBF1; color: #0F766E; }
+  .pill-blue { background: #E0F2FE; color: #0369A1; }
+  .pill-amber { background: #FEF3C7; color: #B45309; }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-bottom: 6px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 7px;
+    margin-bottom: 6px;
+  }
+  .card {
+    border: 1px solid #CBD5E1;
+    border-radius: 7px;
+    padding: 6.5px 9px;
+    background: #FFFFFF;
+  }
+  .card-featured {
+    border: 2px solid #083A47;
+    background: #F8FAFC;
+  }
+  .card-hd {
+    font-size: 8.1pt;
+    font-weight: 800;
+    color: #083A47;
+    margin-bottom: 3px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .card p, .card li {
+    font-size: 7.45pt;
+    color: #334155;
+    line-height: 1.24;
+  }
+  .card ul {
+    padding-left: 12px;
+    margin-top: 2px;
+  }
+  .card li {
+    margin-bottom: 2px;
+  }
+  .formula-box {
+    margin-top: 4px;
+    background: #0C1C23;
+    color: #A7F3D0;
+    padding: 3.5px 6px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 6.95pt;
+    font-weight: 600;
+  }
+  .footer {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px solid #CBD5E1;
+    display: flex;
+    justify-content: space-between;
+    font-size: 6.9pt;
+    color: #64748B;
+  }
+</style>
+</head>
+<body>
+<div class="doc-container">
+
+  <div class="header">
+    <div class="header-left">
+      <div class="logo-box"><span class="logo-dot"></span>CROSSTRADE</div>
+      <div class="header-title">
+        <h1>CROSSTRADE · ESTUDIO DE MERCADO Y PROPUESTA EN 3 VERTICALES</h1>
+        <p>Plataforma Multi-Cliente de Inteligencia de Comercio Exterior, Precios de Competencia, Logística y Contacto Directo</p>
+      </div>
+    </div>
+    <div class="header-badge">
+      <strong>Prototipo Comercial &amp; Estrategia</strong>
+      +170.000 Operaciones Auditadas · 41 Variables<br>
+      +12.400 Marcas · Contacto Web + Google Maps
+    </div>
+  </div>
+
+  <div class="summary-banner">
+    <strong>Visión del Producto Generalizado:</strong> A partir del procesamiento de más de <strong>170.000 operaciones de comercio exterior (41 columnas operativas, financieras y logísticas)</strong>, transformamos datos aduaneros crudos e ilegibles en una <strong>plataforma comercial interactiva adaptable a 3 grandes mercados (Verticales)</strong>. El sistema permite a cualquier empresa productora, industrial o logística <strong>ver a quién le vende o compra su competencia, a qué precio por kilo o unidad, con qué marcas, quién transporta la carga y conectarse en un click con la web y Google Maps de cada cliente</strong>.
+  </div>
+
+  <div class="sec-title">
+    1. Las 3 Verticales de Mercado a Atacar (Dónde está el Dinero y qué Resuelve Cada Una)
+    <span>Un único motor tecnológico configurado según el rubro del cliente</span>
+  </div>
+
+  <div class="grid-3">
+    <div class="card card-featured">
+      <div class="card-hd">
+        <span>Vertical 1 · Alimentos y Agro</span>
+        <span class="pill pill-teal">USD 1.730M+ FOB</span>
+      </div>
+      <p style="margin-bottom: 3px;"><strong>Para:</strong> Aceiteras, Frigoríficos, Molinos, Lácteas, Bodegas, Golosinas, Pet Food y Distribuidores.</p>
+      <ul>
+        <li><strong>Clientes en el Exterior:</strong> Lista exacta de distribuidores y compradores del otro lado de la frontera con Web + Google Maps.</li>
+        <li><strong>Precios y Marcas:</strong> Muestra a cuántos <strong>USD por kilo o litro (FOB/CIF)</strong> vende cada competidor y qué marcas lideran.</li>
+        <li><strong>Control de Fletes:</strong> Compara si están pagando caro su flete seco o refrigerado frente a su propio rubro.</li>
+      </ul>
+      <div class="formula-box">Foco: Compradores + Precio USD/kg + Marcas</div>
+    </div>
+
+    <div class="card card-featured">
+      <div class="card-hd">
+        <span>Vertical 2 · Minería e Industria</span>
+        <span class="pill pill-blue">USD 1.110M+ FOB</span>
+      </div>
+      <p style="margin-bottom: 3px;"><strong>Para:</strong> Proveedores Mineros, Químicas, Plásticas, Papeleras, Metalúrgicas, Energía y Autopartes.</p>
+      <ul>
+        <li><strong>Captación B2B por Posición (SACH):</strong> Detecta todas las fábricas que importan o exportan un insumo industrial específico.</li>
+        <li><strong>Auditoría de Compras:</strong> Permite al gerente de compras ver a qué <strong>precio por tonelada</strong> compran sus competidores.</li>
+        <li><strong>Logística Especial (IMO/Granel):</strong> Directorio de transportistas que mueven cargas peligrosas o líquidas en cada paso.</li>
+      </ul>
+      <div class="formula-box">Foco: Insumos SACH + Costo USD/tn + IMO</div>
+    </div>
+
+    <div class="card card-featured">
+      <div class="card-hd">
+        <span>Vertical 3 · Transporte y Frío</span>
+        <span class="pill pill-amber">1.961 Transportes</span>
+      </div>
+      <p style="margin-bottom: 3px;"><strong>Para:</strong> Empresas de Transporte Internacional (FTL), Cadena de Frío, Consolidadores LTL y Forwarders.</p>
+      <ul>
+        <li><strong>Generador de Dadores de Carga:</strong> Empresas que viajan con la competencia, cuántos camiones mueven y cuánto pagan hoy.</li>
+        <li><strong>Claridad para el Vendedor:</strong> Indica <strong>quién paga el flete</strong>, de dónde sale, transportistas actuales y contacto en Google Maps.</li>
+        <li><strong>Cargas de Retorno y Frío:</strong> Filtro de retornos (<code>Chile→Arg</code>) y de las <strong>5.866 cargas frigorizadas</strong> de alto margen.</li>
+      </ul>
+      <div class="formula-box">Foco: Camiones + Quién Paga + Tarifario</div>
+    </div>
+  </div>
+
+  <div class="sec-title">
+    2. Radiografía de Nichos Auditados en la Base de Datos (Volumen Real para Salir a Vender)
+    <span>Muestra real procesada sobre el corredor Argentina ↔ Chile (escalable a Brasil, Perú, Uruguay, Paraguay, Bolivia y Marítimo)</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 22%;">Vertical / Sector</th>
+        <th style="width: 26%;">Sub-Nichos y Productos Clave Detectados</th>
+        <th style="width: 14%; text-align: center;">Volumen Base</th>
+        <th style="width: 38%;">Qué ve el Cliente en Pantalla (Argumento de Venta)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>V1 · Aceites, Grasas y Agroindustria</strong></td>
+        <td>Aceite de girasol, oliva, soja, maíz, oleínas, margarinas, malta y cereales.</td>
+        <td style="text-align: center; font-weight: 700;">11.046 envíos<br><span style="color:#0F766E;">USD 781M FOB</span></td>
+        <td>Quiénes son los importadores en destino, a qué precio por kilo/litro compra cada uno, marcas declaradas y qué transportistas llevan los camiones.</td>
+      </tr>
+      <tr>
+        <td><strong>V1 · Carnes, Pesca y Cadena de Frío</strong></td>
+        <td>Carne bovina, aviar y porcina, salmón, trucha, merluza, frutas frescas y congelados.</td>
+        <td style="text-align: center; font-weight: 700;">5.866 envíos frío<br><span style="color:#0F766E;">USD 355M FOB</span></td>
+        <td>Mapa de frigoríficos y distribuidores de frío, precio FOB/kg por corte o filete, frecuencia semanal de camiones refrigerados y tarifa de flete frío.</td>
+      </tr>
+      <tr>
+        <td><strong>V1 · Lácteos, Dulces y Consumo Masivo</strong></td>
+        <td>Quesos, leche en polvo, manteca, azúcar, chocolates, galletitas y bebidas/vinos.</td>
+        <td style="text-align: center; font-weight: 700;">4.609 envíos<br><span style="color:#0F766E;">USD 336M FOB</span></td>
+        <td>Participación de mercado por marca, distribuidores activos en Chile y Argentina, plazos de pago (contado vs. cobranza a 1 año) y contacto comercial.</td>
+      </tr>
+      <tr>
+        <td><strong>V1 · Nutrición Animal y Pet Food</strong></td>
+        <td>Alimento para perros y gatos (<em>Pedigree, Whiskas, Nestlé</em>), harina de sangre y pescado.</td>
+        <td style="text-align: center; font-weight: 700;">2.290 envíos<br><span style="color:#0F766E;">USD 98M FOB</span></td>
+        <td>Seguimiento exacto por marca y variedad, volumen mensual en toneladas, distribuidores mayoristas y costo logístico por camión completo.</td>
+      </tr>
+      <tr>
+        <td><strong>V2 · Minería, Químicos y Fertilizantes</strong></td>
+        <td>Carbonato de calcio, sulfato de cobre, cal viva, urea, solventes, ácidos y explosivos.</td>
+        <td style="text-align: center; font-weight: 700;">1.814 envíos<br><span style="color:#0369A1;">USD 115M FOB</span></td>
+        <td>Plantas industriales y mineras compradoras, precio unitario por tonelada, acuerdos arancelarios ALADI (0% arancel) y transportes habilitados IMO.</td>
+      </tr>
+      <tr>
+        <td><strong>V2 · Plásticos, Papel, Metales y Energía</strong></td>
+        <td>Polietileno, PVC, resinas, bobinas de papel/cartón, acero, aluminio, GLP y combustibles.</td>
+        <td style="text-align: center; font-weight: 700;">8.867 envíos<br><span style="color:#0369A1;">USD 465M FOB</span></td>
+        <td>Benchmark de compras industriales (FOB y CIF por tonelada) para sustituir importaciones o captar fábricas que consumen bobinas, resinas o metales.</td>
+      </tr>
+      <tr>
+        <td><strong>V2 · Vehículos, Maquinaria y Autopartes</strong></td>
+        <td>Repuestos, correas de transmisión, neumáticos, maquinaria agrícola/minera y vehículos.</td>
+        <td style="text-align: center; font-weight: 700;">1.840 envíos<br><span style="color:#0369A1;">USD 374M FOB</span></td>
+        <td>Importadores de repuestos y maquinaria por marca (<em>Toyota, Subaru, Derco</em>, etc.), valores unitarios y operadores logísticos especializados.</td>
+      </tr>
+      <tr>
+        <td><strong>V3 · Transporte FTL, Consolidado LTL y Agentes</strong></td>
+        <td><strong>1.961 Empresas de Transporte</strong> y <strong>2.589 Agentes de Carga</strong> (Seco, Frío, IMO y LTL).</td>
+        <td style="text-align: center; font-weight: 700;">53.433 viajes FTL<br><span style="color:#B45309;">+ Lotes LTL</span></td>
+        <td>Motor de prospección logística: filtra clientes propios, cruza contra el tarifario de la empresa, muestra quién paga el flete y abre Google Maps.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="page-break"></div>
+
+  <div class="sec-title">
+    3. Qué Datos Exclusivos Explota Nuestro Motor (Que Nadie Ve en una Planilla Cruda)
+    <span>Las 6 ventajas competitivas que hacen que el producto se venda solo frente a un Excel tradicional</span>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-hd">
+        <span>1. De "Fila Aduanera Cruda" a "Contacto en Google Maps"</span>
+        <span class="pill pill-teal">Cierre Rápido</span>
+      </div>
+      <ul>
+        <li>Las bases aduaneras tradicionales son planillas gigantes imposibles de cruzar para un vendedor.</li>
+        <li>Nuestra plataforma limpia los nombres, unifica empresas (RUT/CUIT) y <strong>conecta cada cliente potencial con su página web real y su ficha de Google Maps (teléfono, dirección de planta y ubicación)</strong> para llamar en el acto.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <span>2. Precios Unitarios Reales (USD/kg) y +12.400 Marcas</span>
+        <span class="pill pill-blue">Inteligencia Comercial</span>
+      </div>
+      <ul>
+        <li>Expone el <strong>Precio FOB Unitario y CIF Unitario</strong> por kilo, litro o unidad en cada operación, permitiendo comparar precios reales de la competencia sin adivinar.</li>
+        <li>Desglosa <strong>marca comercial, variedad, tipo de envase y plazo de pago</strong> (contado vs. financiado a 1 año).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <span>3. Quién Paga el Flete, de Dónde Sale y Quién Transporta</span>
+        <span class="pill pill-teal">Precisión Logística</span>
+      </div>
+      <ul>
+        <li>Descubre la <strong>ciudad real de origen y destino</strong> detrás de los despachos en tránsito fronterizo y separa claramente envíos de <strong>Argentina → Chile</strong> y retornos <strong>Chile → Argentina</strong>.</li>
+        <li>Muestra <strong>qué empresa paga realmente el servicio</strong> (según cláusula comercial) y lista el <strong>100% de sus transportistas actuales</strong> con su tarifa mediana.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <span>4. Display de Tablas Fluido (UX) y Conexión con CRM / Airtable</span>
+        <span class="pill pill-amber">Listo para Vendedores</span>
+      </div>
+      <ul>
+        <li>Interfaz pensada para equipos comerciales: tablas desplegables en un click, <strong>Tarjetas de Highlights Comerciales</strong>, ventanas de tiempo claras y carteles que explican cada cálculo.</li>
+        <li>Permite enviar las oportunidades detectadas directamente al flujo de trabajo de la empresa (<strong>Airtable / CRM / Excel</strong>).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-title">
+    4. Arquitectura de "Producto Único Adaptable" (Cómo Vendemos a las 3 Verticales con 1 Solo Sistema)
+    <span>Estrategia técnica para personalizar la plataforma en minutos para cada nuevo cliente sin reprogramar</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 24%;">Módulo de la Plataforma</th>
+        <th style="width: 38%;">Configuración para Clientes de VERTICAL 1 y 2<br>(Alimentos, Agro, Minería, Químicos e Industria)</th>
+        <th style="width: 38%;">Configuración para Clientes de VERTICAL 3<br>(Empresas de Transporte, Frío y Agentes de Carga)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Panel Superior de Filtros</strong></td>
+        <td>Filtro por <strong>Rubro / Categoría</strong> (ej. <em>Aceites, Lácteos, Minería, Plásticos</em>), <strong>Marca</strong>, <strong>Código Arancelario (SACH)</strong> y País (<code>Arg↔Chile</code>, Brasil, etc.).</td>
+        <td>Filtro por <strong>Sentido de Tráfico</strong> (<code>Arg→Chile</code> / <code>Chile→Arg</code>), <strong>Paso Fronterizo</strong>, <strong>Tipo de Equipo</strong> (<code>Seco, Frío, IMO, Consolidado LTL</code>) y Rubro.</td>
+      </tr>
+      <tr>
+        <td><strong>Columnas de la Tabla Principal</strong></td>
+        <td>• Empresa Exportadora / Importadora + Contacto Web/Maps<br>• Producto, Marca y Variedad principal<br>• Volumen Mensual (Toneladas / Kilos y Camiones)<br>• <strong>Precio Unitario Mediano (USD/kg o USD/tn FOB y CIF)</strong><br>• Plazo de Pago y Flete Mediano Pagado</td>
+        <td>• Empresa Dadora de Carga + Contacto Web/Maps<br>• Ruta Real (Planta Origen → Destino y Aduana)<br>• Volumen de Camiones Reales / mes y Ventana Temporal<br>• <strong>Quién Paga el Flete + Tarifa que Paga vs. Mi Tarifario</strong><br>• Pool de Transportistas Competidores (% de participación)</td>
+      </tr>
+      <tr>
+        <td><strong>Personalización por Cuenta (Multi-Tenant)</strong></td>
+        <td>El cliente configura <strong>sus categorías de interés</strong>, marca a sus competidores directos para seguir sus precios y bloquea sus clientes actuales.</td>
+        <td>El cliente carga <strong>su propio Tarifario de Rutas</strong> y <strong>su Padrón de Clientes Actuales</strong> (escudo anti-pisado) en su propia cuenta privada.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="sec-title">
+    5. Modelo de Comercialización Modular y Escalabilidad Regional
+    <span>Esquema ágil para PyMEs y medianas empresas con ingresos recurrentes y expansión continua</span>
+  </div>
+
+  <div class="grid-3">
+    <div class="card">
+      <div class="card-hd">
+        <span>1. Alta Rápida por Cuenta</span>
+        <span class="pill pill-teal">Personalizado</span>
+      </div>
+      <p>Cada empresa cliente recibe su <strong>acceso privado con usuarios propios</strong>, configurado específicamente con las categorías (ej. <em>Pack Alimentos</em> o <em>Pack Minería</em>) o las rutas logísticas que necesita trabajar.</p>
+    </div>
+    <div class="card">
+      <div class="card-hd">
+        <span>2. Abono Mensual con Ingesta</span>
+        <span class="pill pill-blue">Ingreso Recurrente</span>
+      </div>
+      <p>Suscripción mensual accesible que incluye el <strong>servidor VPS de alta velocidad</strong>, soporte continuo y la <strong>actualización periódica de las bases aduaneras</strong> para detectar nuevos clientes y precios todos los meses.</p>
+    </div>
+    <div class="card">
+      <div class="card-hd">
+        <span>3. Expansión de Corredores</span>
+        <span class="pill pill-amber">Escalable</span>
+      </div>
+      <p>Al contar con acceso completo a la base de datos regional, un cliente que arranca con el corredor <strong>Argentina ↔ Chile</strong> puede sumar módulos de <strong>Brasil, Uruguay, Paraguay, Perú, Bolivia o Vía Marítima</strong>.</p>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span><strong>CrossTrade</strong> · Estudio de Mercado y Propuesta de Producto Multi-Vertical</span>
+    <span>Vertical 1: Alimentos &amp; Agro · Vertical 2: Minería &amp; Industria · Vertical 3: Transporte &amp; Logística Internacional</span>
+  </div>
+
+</div>
+</body>
+</html>

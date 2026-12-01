@@ -4,6 +4,8 @@ from sqlalchemy import select, delete
 from typing import List
 
 from app.core.database import get_db
+from app.core.auth import require_admin
+from app.domain.models.user import User
 from app.domain.models.tariff import MercotruckTariff
 from app.domain.schemas.tariff import TariffCreate, TariffUpdate, TariffResponse
 from app.domain.services.geo_service import get_coords
@@ -22,6 +24,7 @@ async def list_tariffs(
 @router.post("/", response_model=TariffResponse)
 async def create_tariff(
     req: TariffCreate,
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db)
 ):
     """Crea una nueva tarifa propia en el Tarifario Maestro."""
@@ -67,6 +70,7 @@ async def create_tariff(
 async def update_tariff(
     tariff_id: int,
     req: TariffUpdate,
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualiza una tarifa propia existente."""
@@ -110,6 +114,7 @@ async def update_tariff(
 @router.delete("/{tariff_id}", response_model=dict)
 async def delete_tariff(
     tariff_id: int,
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db)
 ):
     """Elimina una tarifa propia."""

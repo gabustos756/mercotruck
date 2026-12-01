@@ -9,7 +9,11 @@ from sqlalchemy import select, func
 from typing import Optional, List, Dict, Any
 
 from app.core.database import get_db
-from app.core.auth import get_current_user_web
+from app.core.auth import (
+    get_current_user_web,
+    can_access_crosstrade_verticals,
+    is_mercotruck_private_scope,
+)
 from app.domain.models.user import User
 from app.domain.models.prospect import Prospect
 from app.domain.models.shipment import SofttradeShipment
@@ -27,7 +31,13 @@ from app.domain.services.entity_linker import (
     normalize_city_display,
     normalize_incoterm_code,
 )
-from app.domain.services.merchandise_service import clean_product_name
+from app.domain.services.merchandise_service import (
+    clean_product_name,
+    get_category_vertical,
+    extract_brand_from_raw_desc,
+    VERTICAL_1_ALIMENTOS_CATEGORIES,
+    VERTICAL_2_INDUSTRIA_CATEGORIES,
+)
 from app.etl.parsers.tarifario_activo_parser import get_active_client_matcher
 from app.web.jinja import templates
 
@@ -245,6 +255,13 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
             prod_stats: Dict[str, Dict[str, Any]] = {}
             carrier_stats: Dict[str, Dict[str, Any]] = {}
             incoterm_counts: Dict[str, int] = {}
+            sach_counts: Dict[str, int] = {}
+            brands_counts: Dict[str, int] = {}
+            fob_kg_samples: List[float] = []
+            cif_kg_samples: List[float] = []
+            total_fob_usd = 0.0
+            total_cif_usd = 0.0
+            total_gross_kg = 0.0
             ship_dates_list: List[date] = []
             last_date = p.last_shipment_date
             recalc_total_trucks = 0
@@ -272,6 +289,25 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                 kg = s.gross_weight_kg or 0.0
                 bultos = getattr(s, "bultos_count", 0) or 0
                 flete = s.freight_usd or 0.0
+                s_fob = float(getattr(s, "fob_usd", 0.0) or 0.0)
+                s_cif = float(getattr(s, "cif_usd", 0.0) or 0.0)
+                if s_cif <= 0 and s_fob > 0:
+                    s_cif = s_fob + flete
+                total_fob_usd += s_fob
+                total_cif_usd += s_cif
+                total_gross_kg += kg
+                if kg >= 100.0 and s_fob >= 50.0:
+                    u_fob_kg = s_fob / kg
+                    if 0.02 <= u_fob_kg <= 250.0:
+                        fob_kg_samples.append(u_fob_kg)
+                        u_cif_kg = (s_cif / kg) if s_cif >= s_fob else ((s_fob + flete) / kg)
+                        cif_kg_samples.append(u_cif_kg)
+                s_sach = (getattr(s, "customs_sach_code", None) or "").strip()
+                if s_sach and s_sach.upper() not in ("NAN", "NONE", "N/D", "0", ""):
+                    sach_counts[s_sach] = sach_counts.get(s_sach, 0) + 1
+                s_brand = extract_brand_from_raw_desc(s.merchandise_desc)
+                if s_brand:
+                    brands_counts[s_brand] = brands_counts.get(s_brand, 0) + 1
                 incoterm_s = normalize_incoterm_code(getattr(s, "incoterm", None) or "CFR")
 
                 # Recalcular camiones respetando el tope estricto de 28.500 kg brutos con pallets incluidos (~27.000 kg netos)
@@ -397,11 +433,21 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                     "raw_desc": (s.merchandise_desc or prod_label)[:90],
                     "trucks": 0,
                     "docs": 0,
+                    "fob_usd": 0.0,
+                    "kg": 0.0,
+                    "sach": s_sach or "—",
+                    "brand": s_brand or "",
                     "estiba": estiba_familia,
                     "eq_label": eq_labels.get(s_eq, "🚛 Seco"),
                 })
                 p_stat["trucks"] += cam
                 p_stat["docs"] += 1
+                p_stat["fob_usd"] += s_fob
+                p_stat["kg"] += kg
+                if p_stat["sach"] == "—" and s_sach:
+                    p_stat["sach"] = s_sach
+                if not p_stat["brand"] and s_brand:
+                    p_stat["brand"] = s_brand
 
                 if idx_s < 5:
                     calc_cards.append({
@@ -412,11 +458,17 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                     })
 
                 if idx_s < 10:
+                    doc_fob_kg = round(s_fob / kg, 2) if (kg > 0 and s_fob > 0) else 0.0
                     docs_list.append({
                         "id": s.document_id,
                         "fecha": s.shipment_date.strftime("%d/%m/%Y") if s.shipment_date else "—",
                         "mercaderia": prod_label,
                         "mercaderia_raw": (s.merchandise_desc or prod_label),
+                        "sach": s_sach or "—",
+                        "brand": s_brand or "—",
+                        "fob_usd": round(s_fob, 0),
+                        "cif_usd": round(s_cif, 0),
+                        "fob_kg": doc_fob_kg,
                         "estiba_corta": estiba_corta,
                         "ruta_corta": f"{s_orig} → {s_dest}",
                         "carrier": (s.carrier_name or "No declarado").strip(),
@@ -484,6 +536,36 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
 
             trucks_per_month = round(eff_total_trucks / max(1, months_span), 1)
             primary_incoterm = max(incoterm_counts.items(), key=lambda kv: kv[1])[0] if incoterm_counts else "CFR"
+            primary_sach_code = max(sach_counts.items(), key=lambda kv: kv[1])[0] if sach_counts else "—"
+            detected_brands = [b for b, _ in sorted(brands_counts.items(), key=lambda kv: kv[1], reverse=True)[:3]]
+
+            total_tons = round(total_gross_kg / 1000.0, 1) if total_gross_kg > 0 else round(eff_total_trucks * 26.5, 1)
+            tons_per_month = round(total_tons / max(1, months_span), 1)
+            if fob_kg_samples:
+                s_fob_kg = sorted(fob_kg_samples)
+                fob_per_kg_usd = round(float(s_fob_kg[len(s_fob_kg) // 2]), 2)
+                fob_kg_min_usd = round(float(s_fob_kg[0]), 2)
+                fob_kg_max_usd = round(float(s_fob_kg[-1]), 2)
+            elif total_gross_kg > 0 and total_fob_usd > 0:
+                fob_per_kg_usd = round(total_fob_usd / total_gross_kg, 2)
+                fob_kg_min_usd = fob_per_kg_usd
+                fob_kg_max_usd = fob_per_kg_usd
+            else:
+                fob_per_kg_usd = 0.0
+                fob_kg_min_usd = 0.0
+                fob_kg_max_usd = 0.0
+
+            if cif_kg_samples:
+                s_cif_kg = sorted(cif_kg_samples)
+                cif_per_kg_usd = round(float(s_cif_kg[len(s_cif_kg) // 2]), 2)
+            elif fob_per_kg_usd > 0:
+                cif_per_kg_usd = round(fob_per_kg_usd + ((comp_price or 1800.0) / 26500.0), 2)
+            else:
+                cif_per_kg_usd = 0.0
+
+            fob_per_ton_usd = round(fob_per_kg_usd * 1000.0, 0)
+            cif_per_ton_usd = round(cif_per_kg_usd * 1000.0, 0)
+            vertical_code = get_category_vertical(p.primary_category or "Otros")
 
             corridor_info = PricingEngine.select_primary_corridor_and_price(ship_dicts_for_corridor)
             corridors_breakdown = corridor_info["corridors"][:6]
@@ -689,6 +771,22 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                 "tax_id": p.tax_id or "—",
                 "fuente": fuente_val,
                 "category": p.primary_category or "Otros",
+                "vertical_code": vertical_code,
+                "primary_sach_code": primary_sach_code,
+                "detected_brands": detected_brands,
+                "total_fob_usd": round(total_fob_usd, 0),
+                "total_fob_str": format_compact_usd(total_fob_usd),
+                "total_cif_usd": round(total_cif_usd, 0),
+                "total_cif_str": format_compact_usd(total_cif_usd),
+                "total_tons": total_tons,
+                "total_tons_str": format_int_es(total_tons),
+                "tons_per_month": tons_per_month,
+                "fob_per_kg_usd": fob_per_kg_usd,
+                "cif_per_kg_usd": cif_per_kg_usd,
+                "fob_per_ton_usd": fob_per_ton_usd,
+                "cif_per_ton_usd": cif_per_ton_usd,
+                "fob_kg_min_usd": fob_kg_min_usd,
+                "fob_kg_max_usd": fob_kg_max_usd,
                 "equipment_type": eq_type,
                 "equipment_label": eq_labels.get(eq_type, "🚛 Seco"),
                 "pallet_mode": pallet_mode,
@@ -797,7 +895,8 @@ async def render_dashboard(
     status: Optional[str] = Query(None),
     country: Optional[str] = Query(None),
     match: Optional[str] = Query(None),
-    client_filter: Optional[str] = Query("NO_CLIENTES"),
+    vertical: Optional[str] = Query(None),
+    client_filter: Optional[str] = Query(None),
     min_trucks: int = Query(1, ge=1),
     truck_capacity_kg: float = Query(28500.0, gt=0),
     page: int = Query(1, ge=1),
@@ -806,6 +905,20 @@ async def render_dashboard(
     db: AsyncSession = Depends(get_db),
 ):
     all_evaluated = await get_all_evaluated_prospects_cache(db)
+
+    can_see_verticals = can_access_crosstrade_verticals(current_user)
+    show_mercotruck_shield = is_mercotruck_private_scope(current_user)
+    is_crosstrade_user = can_see_verticals
+    brand_name = "CrossTrade" if is_crosstrade_user else "Mercotruck"
+
+    if not can_see_verticals:
+        # Matías / Mercotruck ven EXCLUSIVAMENTE su producto (bloqueado en backend)
+        s_vertical = "V3_TRANSPORTE"
+    else:
+        default_vert = "V1_ALIMENTOS" if (getattr(current_user, "company_id", 1) == 2 and not show_mercotruck_shield) else "V3_TRANSPORTE"
+        s_vertical = (vertical or default_vert).upper().strip()
+        if s_vertical not in ("V1_ALIMENTOS", "V2_INDUSTRIA", "V3_TRANSPORTE", "TODAS"):
+            s_vertical = default_vert
 
     s_search = search.lower().strip() if isinstance(search, str) and search.strip() else None
     s_origin = origin.lower().strip() if isinstance(origin, str) and origin.strip() else None
@@ -817,9 +930,14 @@ async def render_dashboard(
     s_status = status.strip() if isinstance(status, str) and status.strip() and status != "TODOS" else None
     s_country = country.upper().strip() if isinstance(country, str) and country.strip() and country.upper() != "TODOS" else None
     s_match = match.upper().strip() if isinstance(match, str) and match.strip() and match.upper() != "TODOS" else None
-    s_client_filter = (client_filter or "NO_CLIENTES").upper().strip()
-    if s_client_filter not in ("NO_CLIENTES", "SOLO_CLIENTES", "TODOS"):
-        s_client_filter = "NO_CLIENTES"
+
+    if not show_mercotruck_shield:
+        # Asesor comercial CrossTrade ve el 100% del mercado sin exponer ni filtrar clientes privados de Mercotruck
+        s_client_filter = "TODOS"
+    else:
+        s_client_filter = (client_filter or "NO_CLIENTES").upper().strip()
+        if s_client_filter not in ("NO_CLIENTES", "SOLO_CLIENTES", "TODOS"):
+            s_client_filter = "NO_CLIENTES"
 
     excluded_clients_count = sum(1 for x in all_evaluated if x.get("is_mercotruck_client"))
     scope_evaluated = [
@@ -830,8 +948,22 @@ async def render_dashboard(
             or s_client_filter == "TODOS"
         )
     ]
-    impo_scope_count = sum(1 for x in scope_evaluated if x.get("fuente") == "IMPO")
-    expo_scope_count = sum(1 for x in scope_evaluated if x.get("fuente") == "EXPO")
+
+    v1_count = sum(1 for x in scope_evaluated if x.get("vertical_code") == "V1_ALIMENTOS")
+    v1_fob_total = sum(x.get("total_fob_usd", 0.0) for x in scope_evaluated if x.get("vertical_code") == "V1_ALIMENTOS")
+    v2_count = sum(1 for x in scope_evaluated if x.get("vertical_code") == "V2_INDUSTRIA")
+    v2_fob_total = sum(x.get("total_fob_usd", 0.0) for x in scope_evaluated if x.get("vertical_code") == "V2_INDUSTRIA")
+    v3_count = len(scope_evaluated)
+
+    if s_vertical == "V1_ALIMENTOS":
+        vertical_scoped = [x for x in scope_evaluated if x.get("vertical_code") == "V1_ALIMENTOS"]
+    elif s_vertical == "V2_INDUSTRIA":
+        vertical_scoped = [x for x in scope_evaluated if x.get("vertical_code") == "V2_INDUSTRIA"]
+    else:
+        vertical_scoped = scope_evaluated
+
+    impo_scope_count = sum(1 for x in vertical_scoped if x.get("fuente") == "IMPO")
+    expo_scope_count = sum(1 for x in vertical_scoped if x.get("fuente") == "EXPO")
 
     filtered = []
     exact_count = 0
@@ -840,8 +972,10 @@ async def render_dashboard(
     total_profit_usd = 0
     total_trucks_all = 0
     total_freight_all = 0.0
+    total_fob_all = 0.0
+    total_tons_all = 0.0
 
-    for item in scope_evaluated:
+    for item in vertical_scoped:
         if s_country and item["country"] != s_country:
             continue
         if s_match and item["match_type"] != s_match:
@@ -863,6 +997,8 @@ async def render_dashboard(
                 item["tax_id"].lower(),
                 (item.get("trade_name") or "").lower(),
                 (item.get("shipper_name") or "").lower(),
+                (item.get("primary_sach_code") or "").lower(),
+                " ".join(b.lower() for b in item.get("detected_brands", [])),
             ])
             if s_search not in haystack:
                 continue
@@ -874,6 +1010,8 @@ async def render_dashboard(
             any(s_prod in m.lower() for m in item["mercaderias"])
             or any(s_prod in r.lower() for r in item.get("raw_mercaderias", []))
             or s_prod in item["category"].lower()
+            or s_prod in (item.get("primary_sach_code") or "").lower()
+            or any(s_prod in b.lower() for b in item.get("detected_brands", []))
         ):
             continue
 
@@ -886,24 +1024,29 @@ async def render_dashboard(
         total_profit_usd += item.get("estimated_profit", 0)
         total_trucks_all += item["total_trucks"]
         total_freight_all += item["avg_freight_per_truck_usd"] * item["total_trucks"]
+        total_fob_all += item.get("total_fob_usd", 0.0)
+        total_tons_all += item.get("total_tons", 0.0)
 
-    filtered.sort(key=lambda x: (0 if x["match_type"] == "EXACTO" else 1, -x["opportunity_score"], -x["total_trucks"]))
+    if s_vertical in ("V1_ALIMENTOS", "V2_INDUSTRIA"):
+        filtered.sort(key=lambda x: (-x.get("total_fob_usd", 0.0), -x["total_trucks"]))
+    else:
+        filtered.sort(key=lambda x: (0 if x["match_type"] == "EXACTO" else 1, -x["opportunity_score"], -x["total_trucks"]))
 
     total_filtered = len(filtered)
     tot_pages = (total_filtered + page_size - 1) // page_size if total_filtered > 0 else 1
     offset = (page - 1) * page_size
     page_items = filtered[offset:offset + page_size]
 
-    categories = sorted(list(set(x["category"] for x in scope_evaluated if x.get("category"))))
-    distinct_origins = sorted(list(set(x["origin_str"] for x in scope_evaluated if x.get("origin_str"))))
-    distinct_destinations = sorted(list(set(x["destination_str"] for x in scope_evaluated if x.get("destination_str"))))
+    categories = sorted(list(set(x["category"] for x in vertical_scoped if x.get("category"))))
+    distinct_origins = sorted(list(set(x["origin_str"] for x in vertical_scoped if x.get("origin_str"))))
+    distinct_destinations = sorted(list(set(x["destination_str"] for x in vertical_scoped if x.get("destination_str"))))
     distinct_products = sorted(list(set(
-        m for x in scope_evaluated for m in x.get("mercaderias", [])
+        m for x in vertical_scoped for m in x.get("mercaderias", [])
         if m and m not in ("MERCADERÍA GENERAL", "MERCADERIA GENERAL")
     )))
     distinct_companies = sorted(list(set(
-        [x["name"] for x in scope_evaluated if x.get("name")]
-        + [x["trade_name"] for x in scope_evaluated if x.get("trade_name")]
+        [x["name"] for x in vertical_scoped if x.get("name")]
+        + [x["trade_name"] for x in vertical_scoped if x.get("trade_name")]
     )))
 
     return templates.TemplateResponse(
@@ -912,6 +1055,11 @@ async def render_dashboard(
         context={
             "user": current_user,
             "current_user": current_user,
+            "is_crosstrade_user": is_crosstrade_user,
+            "can_see_verticals": can_see_verticals,
+            "show_mercotruck_shield": show_mercotruck_shield,
+            "brand_name": brand_name,
+            "active_vertical": s_vertical,
             "prospects": page_items,
             "total": total_filtered,
             "page": page,
@@ -926,9 +1074,16 @@ async def render_dashboard(
                 "total_profit_exact": f"U$S {format_int_es(total_profit_usd)}",
                 "total_savings_usd": format_compact_usd(total_savings_usd),
                 "total_freight_usd": format_compact_usd(total_freight_all),
+                "total_fob_usd": format_compact_usd(total_fob_all),
+                "total_tons": format_int_es(total_tons_all),
                 "excluded_clients_count": excluded_clients_count,
                 "impo_count": impo_scope_count,
                 "expo_count": expo_scope_count,
+                "v1_count": format_int_es(v1_count),
+                "v1_fob_str": format_compact_usd(v1_fob_total),
+                "v2_count": format_int_es(v2_count),
+                "v2_fob_str": format_compact_usd(v2_fob_total),
+                "v3_count": format_int_es(v3_count),
             },
             "categories": categories,
             "distinct_origins": distinct_origins,
@@ -946,6 +1101,7 @@ async def render_dashboard(
                 "status": status or "TODOS",
                 "country": country or "TODOS",
                 "match": match or "TODOS",
+                "vertical": s_vertical,
                 "client_filter": s_client_filter,
                 "min_trucks": min_trucks,
                 "truck_capacity_kg": 28500.0,

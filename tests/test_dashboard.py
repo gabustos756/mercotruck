@@ -179,3 +179,88 @@ async def test_master_profile_get_and_lock():
             )
             assert mp_post.status_code == 200
             assert mp_post.json()["status"] == "success"
+
+
+@pytest.mark.anyio
+async def test_crosstrade_maria_and_three_verticals():
+    from app.etl.pipeline import init_db_tables
+    init_db_tables()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        # 1. Matías (Mercotruck tenant) sees ONLY his Mercotruck product — NO 3-Verticals bar, even if forced via URL
+        matias_login = await ac.post(
+            "/login",
+            data={"email": "mpalomino@mercotruck.com", "password": "Mercotruck2026!"},
+            follow_redirects=False
+        )
+        assert matias_login.status_code in (302, 303)
+        ac.cookies.set(COOKIE_AUTH_NAME, matias_login.cookies[COOKIE_AUTH_NAME])
+
+        matias_dash = await ac.get("/dashboard")
+        assert matias_dash.status_code == 200
+        assert "ct-verticals-bar" not in matias_dash.text
+        assert "CROSSTRADE" not in matias_dash.text
+        assert "/static/images/mercotruck_logo_petrol.png" in matias_dash.text
+
+        # Backend forces Matías to his Mercotruck product even if ?vertical=V1_ALIMENTOS is passed manually
+        matias_bypass = await ac.get("/dashboard?vertical=V1_ALIMENTOS")
+        assert matias_bypass.status_code == 200
+        assert "ct-verticals-bar" not in matias_bypass.text
+        assert "Valor Mercadería FOB" not in matias_bypass.text
+        assert "Precio FOB/kg" not in matias_bypass.text
+        assert "Inteligencia de Clientes &amp; Tarifas FTL" in matias_bypass.text
+
+        # 2. María (Asesor Comercial CrossTrade, role=COMMERCIAL, company_id=2) sees CrossTrade + all 3 verticals cleanly
+        maria_login = await ac.post(
+            "/login",
+            data={"email": "maria@crosstrade.com", "password": "CrossTrade2026!"},
+            follow_redirects=False
+        )
+        assert maria_login.status_code in (302, 303)
+        ac.cookies.set(COOKIE_AUTH_NAME, maria_login.cookies[COOKIE_AUTH_NAME])
+
+        # Default landing for María opens V1 Alimentos with full CrossTrade 3-vertical selector & NO Mercotruck private leak
+        maria_default = await ac.get("/dashboard")
+        assert maria_default.status_code == 200
+        assert "CROSSTRADE" in maria_default.text
+        assert "ct-verticals-bar" in maria_default.text
+        assert "Alimentos, Bebidas &amp; Agroindustria" in maria_default.text
+        assert "Valor Mercadería FOB" in maria_default.text
+        assert "Precio FOB/kg" in maria_default.text
+        assert "Sin clientes pisados" not in maria_default.text
+        assert "Cliente Mercotruck" not in maria_default.text
+
+        # Vertical 2: Minería & Industria
+        v2_res = await ac.get("/dashboard?vertical=V2_INDUSTRIA")
+        assert v2_res.status_code == 200
+        assert "Minería, Químicos, Plásticos &amp; Industria B2B" in v2_res.text
+        assert "Costo USD/tn" in v2_res.text
+
+        # Vertical 3: Transporte & Logística (shows Tarifa Referencia, NOT private Tarifa Mercotruck)
+        v3_res = await ac.get("/dashboard?vertical=V3_TRANSPORTE")
+        assert v3_res.status_code == 200
+        assert "Inteligencia de Clientes &amp; Tarifas FTL" in v3_res.text
+        assert "Tarifa Referencia" in v3_res.text
+
+        # María (COMMERCIAL) cannot access /presentacion or mutate Mercotruck tariffs/master-profiles
+        assert (await ac.get("/presentacion", follow_redirects=False)).status_code == 403
+        tariff_write = await ac.post(
+            "/api/v1/tariffs/",
+            json={"origin": "ROSARIO", "destination": "SANTIAGO", "sale_price_usd": 2000},
+        )
+        assert tariff_write.status_code == 403
+
+        # 3. Superadmin sees EVERYTHING (3 verticals + Pitch Comercial)
+        sa_login = await ac.post(
+            "/login",
+            data={"email": "admin@crosstrade.com", "password": "ggsolutions123"},
+            follow_redirects=False
+        )
+        assert sa_login.status_code in (302, 303)
+        ac.cookies.set(COOKIE_AUTH_NAME, sa_login.cookies[COOKIE_AUTH_NAME])
+        sa_dash = await ac.get("/dashboard")
+        assert sa_dash.status_code == 200
+        assert "CROSSTRADE" in sa_dash.text
+        assert "ct-verticals-bar" in sa_dash.text
+        assert "Pitch Comercial" in sa_dash.text

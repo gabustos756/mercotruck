@@ -2631,6 +2631,146 @@ dialog.mp-dialog[open] {
   color: #1E293B;
 }
 
+/* ── CrossTrade Multi-Vertical Bar (Modo Camaleón) & Branding ────────── */
+.ct-brand-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-weight: 900;
+  font-size: 1.08rem;
+  letter-spacing: -0.03em;
+  color: var(--mt-petrol);
+}
+
+.ct-brand-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #0D9488;
+  display: inline-block;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16);
+}
+
+.ct-verticals-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  background: #FFFFFF;
+  border: 1px solid var(--border-color);
+  border-radius: 0.85rem;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 4px 14px rgba(8, 58, 71, 0.04);
+  flex-wrap: wrap;
+}
+
+.ct-verticals-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--mt-petrol);
+  text-transform: uppercase;
+  padding-left: 0.25rem;
+}
+
+.ct-mode-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0D9488;
+  display: inline-block;
+}
+
+.ct-verticals-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.55rem;
+  flex: 1;
+}
+
+.ct-vert-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.48rem 0.75rem;
+  border-radius: 0.65rem;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  text-decoration: none;
+  color: #334155;
+  transition: all 0.16s ease;
+}
+
+.ct-vert-tab:hover {
+  border-color: #94A3B8;
+  background: #F1F5F9;
+}
+
+.ct-vert-tab.active {
+  background: var(--mt-petrol);
+  border-color: var(--mt-petrol);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(8, 58, 71, 0.18);
+}
+
+.ct-vert-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.ct-vert-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.22;
+}
+
+.ct-vert-text strong {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: inherit;
+}
+
+.ct-vert-text small {
+  font-size: 0.68rem;
+  font-weight: 600;
+  opacity: 0.85;
+  color: inherit;
+}
+
+.sach-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #E0F2FE;
+  color: #0369A1;
+  border: 1px solid rgba(3, 105, 161, 0.2);
+}
+
+.brand-pill-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid rgba(180, 83, 9, 0.2);
+}
+
+@media (max-width: 860px) {
+  .ct-verticals-tabs {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+}
+
 
 
 

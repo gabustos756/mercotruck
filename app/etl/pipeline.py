@@ -340,6 +340,64 @@ def create_default_users(db: Session):
         matias_user.is_active = True
         db.commit()
 
+    # Tenant #2: CrossTrade Intelligence (Plataforma Multi-Vertical Generalizada)
+    tenant2 = db.query(Company).filter(Company.id == 2).first()
+    if not tenant2:
+        tenant2 = Company(
+            id=2,
+            name="CrossTrade Intelligence",
+            business_name="CrossTrade Comex & Logistics",
+            cuit_rut="30-71990011-2",
+            country="Argentina / Chile",
+            contact_email="maria@crosstrade.com",
+            plan_tier=PlanTier.ENTERPRISE,
+            subscription_status=SubscriptionStatus.ACTIVE,
+            max_trucks=500,
+            max_users=50,
+        )
+        db.add(tenant2)
+        db.commit()
+
+    maria_pwd_hash = get_password_hash("CrossTrade2026!")
+    maria_user = db.query(User).filter(User.email == "maria@crosstrade.com").first()
+    if not maria_user:
+        maria_user = User(
+            email="maria@crosstrade.com",
+            full_name="María del Rosario Introini",
+            hashed_password=maria_pwd_hash,
+            role=UserRole.COMMERCIAL,
+            company_id=2,
+            is_active=True,
+        )
+        db.add(maria_user)
+        db.commit()
+        logger.info("✅ Cuenta Asesor Comercial CrossTrade inicializada: maria@crosstrade.com")
+    else:
+        maria_user.full_name = "María del Rosario Introini"
+        maria_user.role = UserRole.COMMERCIAL
+        maria_user.company_id = 2
+        maria_user.is_active = True
+        db.commit()
+
+    ct_admin = db.query(User).filter(User.email == "admin@crosstrade.com").first()
+    if not ct_admin:
+        ct_admin = User(
+            email="admin@crosstrade.com",
+            full_name="Gabriel Bustos · CrossTrade",
+            hashed_password=pwd_hash,
+            role=UserRole.SUPERADMIN,
+            company_id=2,
+            is_active=True,
+        )
+        db.add(ct_admin)
+        db.commit()
+    else:
+        ct_admin.full_name = "Gabriel Bustos · CrossTrade"
+        ct_admin.role = UserRole.SUPERADMIN
+        ct_admin.company_id = 2
+        ct_admin.is_active = True
+        db.commit()
+
 
 def seed_master_profiles_from_historico(db: Session, hist_routes: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """

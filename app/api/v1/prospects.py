@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 
 from app.core.database import get_db
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_admin
 from app.domain.models.user import User
 from app.domain.models.prospect import Prospect
 from app.domain.models.contact import ProspectContact
@@ -433,7 +433,7 @@ async def get_prospect_master_profile(
 async def upsert_prospect_master_profile(
     prospect_id: int,
     payload: MasterProfileUpsertSchema,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db)
 ):
     """

@@ -248,3 +248,66 @@ def categorizar_mercaderia(nombre: Optional[str]) -> str:
             return cat
 
     return 'Otros'
+
+
+VERTICAL_1_ALIMENTOS_CATEGORIES = {
+    'Aceites y grasas',
+    'Carnes y derivados',
+    'Salmon y pesca',
+    'Lácteos',
+    'Azúcar y dulces',
+    'Cereales y harinas',
+    'Alimentación animal',
+    'Frutas y verduras',
+    'Bebidas',
+    'Pasta y panificados',
+    'Congelados y helados',
+    'Yerba y infusiones',
+    'Tabaco',
+}
+
+VERTICAL_2_INDUSTRIA_CATEGORIES = {
+    'Minerales y fertilizantes',
+    'Químicos industriales',
+    'Plásticos y polímeros',
+    'Combustibles y gas',
+    'Metales y siderurgia',
+    'Papel y cartón',
+    'Vidrio y cerámica',
+    'Madera y corcho',
+    'Envases y embalajes',
+    'Vehículos y autopartes',
+    'Materiales construcción',
+    'Maquinaria y equipos',
+    'Electrónica',
+    'Farmacia y salud',
+    'Textil y calzado',
+}
+
+
+def get_category_vertical(category: Optional[str]) -> str:
+    """Devuelve la vertical comercial principal ('V1_ALIMENTOS' o 'V2_INDUSTRIA') de una categoría."""
+    cat = (category or "").strip()
+    if cat in VERTICAL_1_ALIMENTOS_CATEGORIES:
+        return "V1_ALIMENTOS"
+    return "V2_INDUSTRIA"
+
+
+def extract_brand_from_raw_desc(raw_name: Optional[str]) -> Optional[str]:
+    """
+    Extrae la marca o variedad comercial desde la descripción aduanera con separadores '~'.
+    Ejemplo: '0000374271 ~POLIETILENO~DOW~INDUSTRIAL~BOLSAS' -> 'DOW'
+    """
+    if not raw_name or '~' not in str(raw_name):
+        return None
+    parts = [p.strip().upper() for p in str(raw_name).split('~') if p.strip()]
+    if len(parts) >= 3:
+        candidate = parts[2].strip(" -_./*()")
+        noise = {
+            'SIN MARCA', 'S/M', 'SM', 'N/A', 'NO APLICA', 'SIN-MARCA',
+            'GENERICO', 'GENERICA', 'INDUSTRIAL', 'COMERCIAL', 'GRANEL',
+            'CAJAS', 'BOLSAS', 'PALLETS', 'TAMBORES', 'F', 'M', 'S/C',
+        }
+        if len(candidate) >= 2 and candidate not in noise and not candidate.isdigit():
+            return candidate[:28]
+    return None

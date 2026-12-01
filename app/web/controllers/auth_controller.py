@@ -19,6 +19,12 @@ class LoginApiRequest(BaseModel):
     password: str
     remember_me: bool = True
 
+def _is_mercotruck_host(request: Request) -> bool:
+    """Detecta si el acceso se realiza desde el subdominio dedicado de Mercotruck."""
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").lower()
+    return "mercotruck" in host
+
+
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(
     request: Request,
@@ -36,7 +42,8 @@ async def login_page(
         name="login.html",
         context={
             "next": next or "/dashboard",
-            "error": None
+            "error": None,
+            "is_mercotruck_host": _is_mercotruck_host(request),
         }
     )
 
@@ -52,9 +59,10 @@ async def login_submit(
     """Procesa el inicio de sesión web y emite la cookie de sesión."""
     clean_identifier = email.strip().lower()
     
-    # Buscar usuario en la base de datos (por email exacto o por username ej. 'mpalomino')
+    # Buscar usuario en la base de datos (por email exacto o por username ej. 'maria' / 'mpalomino')
     query = select(User).where(
-        (User.email == clean_identifier) | 
+        (User.email == clean_identifier) |
+        (User.email == f"{clean_identifier}@crosstrade.com") |
         (User.email == f"{clean_identifier}@mercotruck.com")
     )
     res = await db.execute(query)
@@ -67,7 +75,8 @@ async def login_submit(
             context={
                 "next": next or "/dashboard",
                 "error": "Usuario o contraseña incorrectos. Por favor verifica tus credenciales.",
-                "email_val": clean_identifier
+                "email_val": clean_identifier,
+                "is_mercotruck_host": _is_mercotruck_host(request),
             },
             status_code=status.HTTP_400_BAD_REQUEST
         )
@@ -79,7 +88,8 @@ async def login_submit(
             context={
                 "next": next or "/dashboard",
                 "error": "Tu cuenta de usuario ha sido desactivada. Consulta al administrador.",
-                "email_val": clean_identifier
+                "email_val": clean_identifier,
+                "is_mercotruck_host": _is_mercotruck_host(request),
             },
             status_code=status.HTTP_403_FORBIDDEN
         )

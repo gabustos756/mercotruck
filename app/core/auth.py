@@ -103,6 +103,33 @@ async def get_current_superadmin_web(
     if current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acceso restringido a administradores del sistema Mercotruck Radar."
+            detail="Acceso restringido a administradores del sistema."
         )
     return current_user
+
+
+def can_access_crosstrade_verticals(user: Optional[User]) -> bool:
+    """
+    Control estricto de visibilidad Multi-Vertical (CrossTrade):
+      - SUPERADMIN: acceso total (ve todo).
+      - Asesor Comercial / Equipo CrossTrade (company_id == 2): acceso a las 3 verticales para demos y ventas.
+      - Clientes individuales (ej. Mercotruck, company_id == 1): ven SOLO su producto contratado.
+    """
+    if not user:
+        return False
+    role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
+    if str(role_val).upper() == "SUPERADMIN":
+        return True
+    if getattr(user, "company_id", None) == 2 and str(role_val).upper() in ("COMMERCIAL", "ADMIN", "SUPERADMIN"):
+        return True
+    return False
+
+
+def is_mercotruck_private_scope(user: Optional[User]) -> bool:
+    """Indica si el usuario pertenece al entorno privado de Mercotruck (company_id == 1)."""
+    if not user:
+        return False
+    role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
+    if str(role_val).upper() == "SUPERADMIN":
+        return True
+    return getattr(user, "company_id", 1) == 1

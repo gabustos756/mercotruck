@@ -10,13 +10,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=2.1.0">
+  <link rel="stylesheet" href="/static/css/style.css?v=2.2.0">
   <link rel="icon" type="image/svg+xml" href="/static/images/logo_mercotruck.svg">
   <link rel="alternate icon" type="image/png" href="/static/images/mercotruck_icon.png">
   {% if google_maps_api_key %}
     <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry&loading=async" async defer></script>
   {% endif %}
-  <script src="/static/js/dashboard.js?v=2.1.0" defer></script>
+  <script src="/static/js/dashboard.js?v=2.2.0" defer></script>
 </head>
 <body>
 
@@ -34,12 +34,21 @@
   </div>
 
   <nav class="navbar">
+    {% set nav_user = user or current_user %}
+    {% set nav_role = nav_user.role.value if (nav_user and nav_user.role.value is defined) else (nav_user.role|string if nav_user else '') %}
+    {% set is_ct_brand = (nav_role == 'SUPERADMIN') or (nav_user and nav_user.company_id == 2) %}
     <div class="navbar-header">
-      <a href="/dashboard" class="brand" aria-label="Mercotruck Radar">
-        <img src="/static/images/mercotruck_logo_petrol.png" alt="Mercotruck" class="brand-wordmark">
-        <span class="sr-only">Mercotruck</span>
-        <span class="brand-divider" aria-hidden="true"></span>
-        <span class="brand-badge">Radar</span>
+      <a href="/dashboard" class="brand" aria-label="{% if is_ct_brand %}CrossTrade Intelligence{% else %}Mercotruck Radar{% endif %}">
+        {% if is_ct_brand %}
+          <span class="ct-brand-wordmark"><span class="ct-brand-dot"></span>CROSSTRADE</span>
+          <span class="brand-divider" aria-hidden="true"></span>
+          <span class="brand-badge">Radar · Comex &amp; Logistics</span>
+        {% else %}
+          <img src="/static/images/mercotruck_logo_petrol.png" alt="Mercotruck" class="brand-wordmark">
+          <span class="sr-only">Mercotruck</span>
+          <span class="brand-divider" aria-hidden="true"></span>
+          <span class="brand-badge">Radar</span>
+        {% endif %}
       </a>
 
       <!-- Hamburger Button (Mobile) -->
@@ -51,8 +60,6 @@
     </div>
 
     <!-- Nav Items: Desktop Segmented Control & Mobile Drawer -->
-    {% set nav_user = user or current_user %}
-    {% set nav_role = nav_user.role.value if (nav_user and nav_user.role.value is defined) else (nav_user.role|string if nav_user else '') %}
     <div class="nav-menu-wrapper" id="navMenuWrapper">
       <nav class="nav-menu-pills" aria-label="Navegación principal">
         <a href="/dashboard" class="nav-link {% if request.url.path == '/dashboard' or request.url.path == '/' %}active{% endif %}" onclick="closeMobileMenu()">
