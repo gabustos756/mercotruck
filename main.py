@@ -67,7 +67,7 @@ async def service_worker():
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
-    favicon_path = "app/static/images/logo_mercotruck.svg"
+    favicon_path = "app/static/images/logo_crosstrade.svg"
     if os.path.exists(favicon_path):
         return FileResponse(favicon_path, media_type="image/svg+xml")
     return Response(status_code=204)

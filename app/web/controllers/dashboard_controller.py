@@ -3,7 +3,7 @@ import json
 from datetime import date, datetime
 from urllib.parse import quote
 from fastapi import APIRouter, Request, Depends, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from typing import Optional, List, Dict, Any
@@ -904,21 +904,25 @@ async def render_dashboard(
     current_user: User = Depends(get_current_user_web),
     db: AsyncSession = Depends(get_db),
 ):
-    all_evaluated = await get_all_evaluated_prospects_cache(db)
-
     can_see_verticals = can_access_crosstrade_verticals(current_user)
     show_mercotruck_shield = is_mercotruck_private_scope(current_user)
-    is_crosstrade_user = can_see_verticals
-    brand_name = "CrossTrade" if is_crosstrade_user else "Mercotruck"
 
-    if not can_see_verticals:
-        # Matías / Mercotruck ven EXCLUSIVAMENTE su producto (bloqueado en backend)
-        s_vertical = "V3_TRANSPORTE"
-    else:
-        default_vert = "V1_ALIMENTOS" if (getattr(current_user, "company_id", 1) == 2 and not show_mercotruck_shield) else "V3_TRANSPORTE"
-        s_vertical = (vertical or default_vert).upper().strip()
-        if s_vertical not in ("V1_ALIMENTOS", "V2_INDUSTRIA", "V3_TRANSPORTE", "TODAS"):
-            s_vertical = default_vert
+    # Asesores Comerciales CrossTrade (company_id=2, sin scope Mercotruck) operan
+    # exclusivamente en el Wizard / Workspaces dedicados y nunca ven la cuenta privada Mercotruck
+    if can_see_verticals and not show_mercotruck_shield:
+        v_map = {"V1_ALIMENTOS": "market", "V2_INDUSTRIA": "supply", "V3_TRANSPORTE": "freight"}
+        if vertical and vertical.upper().strip() in v_map:
+            return RedirectResponse(
+                url=f"/crosstrade/workspace?product={v_map[vertical.upper().strip()]}",
+                status_code=303,
+            )
+        return RedirectResponse(url="/radar/setup", status_code=303)
+
+    all_evaluated = await get_all_evaluated_prospects_cache(db)
+    is_crosstrade_user = False
+    brand_name = "Mercotruck"
+    # /dashboard es exclusivamente el producto privado cliente Mercotruck (V3 FTL + Tarifario)
+    s_vertical = "V3_TRANSPORTE"
 
     s_search = search.lower().strip() if isinstance(search, str) and search.strip() else None
     s_origin = origin.lower().strip() if isinstance(origin, str) and origin.strip() else None

@@ -3,13 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% if is_mercotruck_host %}Iniciar Sesión — Mercotruck Radar{% else %}Iniciar Sesión — CrossTrade Intelligence{% endif %}</title>
+  <title>Iniciar Sesión — CrossTrade Intelligence</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=2.2.0">
-  <link rel="icon" type="image/svg+xml" href="/static/images/logo_mercotruck.svg">
-  <link rel="alternate icon" type="image/png" href="/static/images/mercotruck_icon.png">
+  <link rel="stylesheet" href="/static/css/style.css?v=2.3.0">
+  <link rel="icon" type="image/svg+xml" href="/static/images/logo_crosstrade.svg">
   <style>
     body {
       min-height: 100vh;
@@ -249,33 +248,18 @@
   <div class="login-wrapper">
     <div class="login-brand">
       <div class="login-logo-row">
-        {% if is_mercotruck_host %}
-          <img src="/static/images/mercotruck_logo_white.png" alt="Mercotruck" class="login-wordmark">
-          <span class="sr-only">Mercotruck</span>
-          <span class="login-badge">Radar</span>
-        {% else %}
-          <span class="login-ct-wordmark"><span class="login-ct-dot"></span>CROSSTRADE</span>
-          <span class="login-badge">Comex &amp; Logistics</span>
-        {% endif %}
+        <img src="/static/images/logo_crosstrade.svg" alt="CrossTrade" style="width: 38px; height: 38px; border-radius: 9px;">
+        <span class="login-ct-wordmark">CROSSTRADE</span>
+        <span class="login-badge">Intelligence</span>
       </div>
       <div class="login-tagline">
-        {% if is_mercotruck_host %}
-          Inteligencia de Mercado &amp; Tarifas FTL
-        {% else %}
-          Inteligencia de Comercio Exterior, Precios y Logística Internacional
-        {% endif %}
+        Inteligencia de Comercio Exterior, Precios y Logística Internacional
       </div>
     </div>
 
     <div class="login-card">
       <h1 class="login-title">Acceso Corporativo</h1>
-      <p class="login-subtitle">
-        {% if is_mercotruck_host %}
-          Ingresa con tu cuenta ejecutiva de Mercotruck
-        {% else %}
-          Ingresa con tu cuenta corporativa de CrossTrade
-        {% endif %}
-      </p>
+      <p class="login-subtitle">Ingresa con tu cuenta corporativa de CrossTrade</p>
 
       {% if error %}
       <div class="login-alert" role="alert">
@@ -298,7 +282,7 @@
             id="emailInput" 
             name="email" 
             value="{{ email_val or '' }}" 
-            placeholder="{% if is_mercotruck_host %}usuario@mercotruck.com{% else %}usuario@crosstrade.com{% endif %}" 
+            placeholder="usuario@crosstrade.com" 
             required 
             autocomplete="username" 
             class="input-login"
@@ -326,7 +310,7 @@
         </div>
 
         <button type="submit" class="btn-login">
-          <span>{% if is_mercotruck_host %}Ingresar al Radar{% else %}Ingresar a CrossTrade{% endif %}</span>
+          <span>Ingresar a CrossTrade</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="5" y1="12" x2="19" y2="12"></line>
             <polyline points="12 5 19 12 12 19"></polyline>
@@ -337,11 +321,7 @@
     </div>
 
     <div class="login-footer">
-      {% if is_mercotruck_host %}
-        &copy; 2026 Mercotruck S.R.L. — Mercotruck Radar
-      {% else %}
-        &copy; 2026 CrossTrade Intelligence — Plataforma Comex &amp; Logística
-      {% endif %}
+      &copy; 2026 CrossTrade Intelligence — Plataforma Comex &amp; Logística
     </div>
   </div>
 

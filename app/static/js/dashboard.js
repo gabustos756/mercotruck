@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('a[href^="/"], a[href^="?"]').forEach(link => {
     link.addEventListener('click', (e) => {
       if (!e.ctrlKey && !e.metaKey && !link.target && !link.getAttribute('href').includes('/export/csv')) {
-        showLoadingOverlay('Cargando inteligencia de trayectos Mercotruck...');
+        showLoadingOverlay('Cargando inteligencia CrossTrade...');
       }
     });
   });

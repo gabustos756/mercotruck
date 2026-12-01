@@ -10,10 +10,12 @@ from app.web.controllers.crm_controller import router as crm_router
 from app.web.controllers.favorites_controller import router as favorites_router
 from app.web.controllers.presentation_controller import router as presentation_router
 from app.web.controllers.auth_controller import router as auth_router
+from app.web.controllers.crosstrade_controller import router as crosstrade_router
 
 web_router = APIRouter()
 web_router.include_router(landing_router)
 web_router.include_router(auth_router)
+web_router.include_router(crosstrade_router)
 web_router.include_router(dashboard_router)
 web_router.include_router(prospect_router)
 web_router.include_router(tariff_router)

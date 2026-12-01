@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+
+{% block title %}CrossTrade Supply — Compras Industriales, Costos CIF/tn y ALADI{% endblock %}
+
+{% block content %}
+<div class="ct-ws ct-ws-supply">
+  <!-- Compact Single-Row Product Context Bar -->
+  <div class="ct-ws-topbar">
+    <div class="ct-ws-topbar-left">
+      <a href="/radar/setup" class="ct-back-wiz">← Reconfigurar Radar</a>
+      <span class="ct-ws-sep" aria-hidden="true">/</span>
+      <span class="ct-ws-prod-pill ct-pill-supply">⚙️ CrossTrade Supply</span>
+      <span class="ct-ws-obj-pill">{{ ws.objective_label }}</span>
+      {% if ws.client_name %}
+        <span class="ct-ws-client-pill">Reunión: <strong>{{ ws.client_name }}</strong></span>
+      {% endif %}
+    </div>
+    <div class="ct-ws-switcher" role="navigation" aria-label="Cambiar Producto CrossTrade">
+      <a href="/crosstrade/workspace?product=market{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">🌾 Market</a>
+      <a href="/crosstrade/workspace?product=supply{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn active">⚙️ Supply</a>
+      <a href="/crosstrade/workspace?product=freight{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">🚛 Freight</a>
+    </div>
+  </div>
+
+  <!-- Product Header -->
+  <header class="ct-ws-header">
+    <div>
+      <h1 class="ct-ws-title">Compras Industriales, Benchmark CIF/tn &amp; ALADI</h1>
+      <p class="ct-ws-sub">
+        Auditá cuánto pagan otras plantas por tonelada puesta en destino (<strong>USD/tn CIF</strong>), qué posiciones <strong>SACH</strong> entran con <strong>0% arancel ALADI</strong> y qué transportes habilitados (IMO/Granel) operan el insumo.
+      </p>
+    </div>
+    <div class="ct-ws-dir-toggle" role="group" aria-label="Filtro arancelario rápido">
+      <a href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&sach={{ ws.filters.sach|urlencode }}&equipment={{ ws.filters.equipment }}&target_price={{ ws.filters.target_price }}&aladi_filter=TODOS{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.aladi_filter == 'TODOS' %}active{% endif %}">Todos</a>
+      <a href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&sach={{ ws.filters.sach|urlencode }}&equipment={{ ws.filters.equipment }}&target_price={{ ws.filters.target_price }}&aladi_filter=CON_ALADI{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.aladi_filter == 'CON_ALADI' %}active{% endif %}">✅ ALADI 0%</a>
+      <a href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&sach={{ ws.filters.sach|urlencode }}&equipment={{ ws.filters.equipment }}&target_price={{ ws.filters.target_price }}&aladi_filter=CON_ARANCEL{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.aladi_filter == 'CON_ARANCEL' %}active{% endif %}">⚠️ Pagan Arancel</a>
+    </div>
+  </header>
+
+  <!-- 4 Supply-Only KPI Cards -->
+  <section class="ct-kpi-strip" aria-label="Indicadores de compras industriales">
+    <article class="ct-kpi-card ct-kpi-accent">
+      <div class="ct-kpi-label">Costo Mediano Puesto en Destino (CIF)</div>
+      <div class="ct-kpi-val">{{ ws.kpis.med_cif_tn_str }}</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.med_fob_tn_str }} · {{ ws.kpis.total_cif_str }} CIF</div>
+    </article>
+
+    {% if ws.filters.target_val %}
+    <article class="ct-kpi-card ct-kpi-highlight">
+      <div class="ct-kpi-label">Ahorro Detectado vs. {{ ws.kpis.target_val_str }}</div>
+      <div class="ct-kpi-val">{{ ws.kpis.cheaper_count }} plantas</div>
+      <div class="ct-kpi-meta">Compran más barato · Brecha máx: <strong>{{ ws.kpis.best_saving_str }}</strong></div>
+    </article>
+    {% else %}
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Dispersión de Precios de Compra</div>
+      <div class="ct-kpi-val">{{ ws.kpis.total_tons_str }}</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.spread_str }}</div>
+    </article>
+    {% endif %}
+
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Operaciones con Beneficio ALADI 0%</div>
+      <div class="ct-kpi-val">{{ ws.kpis.aladi_pct_str }}</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.adv_paid_ops_str }} despachos pagaron Ad-Valorem</div>
+    </article>
+
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Plantas &amp; Posiciones SACH</div>
+      <div class="ct-kpi-val">{{ ws.kpis.total_companies_str }} emp</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.sach_count_str }} códigos arancelarios SACH únicos</div>
+    </article>
+  </section>
+
+  <!-- Supply Filter Bar -->
+  <form method="GET" action="/crosstrade/workspace" class="ct-ws-filters" id="ctSupplyFilterForm">
+    <input type="hidden" name="product" value="supply">
+    <input type="hidden" name="objective" value="{{ ws.objective }}">
+    <input type="hidden" name="aladi_filter" value="{{ ws.filters.aladi_filter }}">
+    {% if ws.client_name %}<input type="hidden" name="client_name" value="{{ ws.client_name }}">{% endif %}
+
+    <div class="ct-f-group">
+      <label for="sCat">Rubro Industrial</label>
+      <select id="sCat" name="category" class="select-field">
+        <option value="TODAS" {% if ws.filters.category == 'TODAS' %}selected{% endif %}>Minería &amp; Industria (Todos)</option>
+        {% for c in ws.categories %}
+          <option value="{{ c }}" {% if ws.filters.category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group ct-f-grow">
+      <label for="sQ">Insumo, Código SACH, Marca o Planta</label>
+      <input type="text" id="sQ" name="q" value="{{ ws.filters.q }}" class="input-field" placeholder="Ej. 3901, polietileno, cartocor, soda caustica, YPF...">
+    </div>
+
+    <div class="ct-f-group">
+      <label for="sEq">Tipo de Carga</label>
+      <select id="sEq" name="equipment" class="select-field">
+        <option value="TODOS" {% if ws.filters.equipment == 'TODOS' %}selected{% endif %}>Todas</option>
+        <option value="IMO" {% if ws.filters.equipment == 'IMO' %}selected{% endif %}>☣️ IMO / Peligrosa</option>
+        <option value="SECO" {% if ws.filters.equipment == 'SECO' %}selected{% endif %}>📦 General / Granel</option>
+        <option value="FRIO" {% if ws.filters.equipment == 'FRIO' %}selected{% endif %}>❄️ Frigorizada</option>
+      </select>
+    </div>
+
+    <div class="ct-f-group">
+      <label for="sPrice">Tu Costo Actual (USD/tn CIF)</label>
+      <input type="number" step="any" min="0" id="sPrice" name="target_price" value="{{ ws.filters.target_price }}" class="input-field" placeholder="Ej. 1400">
+    </div>
+
+    <div class="ct-f-group">
+      <label for="sSort">Ordenar por</label>
+      <select id="sSort" name="sort_by" class="select-field">
+        <option value="cif_desc" {% if ws.filters.sort_by == 'cif_desc' %}selected{% endif %}>Mayor Compra CIF</option>
+        <option value="cif_tn_asc" {% if ws.filters.sort_by == 'cif_tn_asc' %}selected{% endif %}>Menor Costo USD/tn</option>
+        <option value="cif_tn_desc" {% if ws.filters.sort_by == 'cif_tn_desc' %}selected{% endif %}>Mayor Costo USD/tn</option>
+        <option value="adv_desc" {% if ws.filters.sort_by == 'adv_desc' %}selected{% endif %}>Mayor Arancel Pagado</option>
+        <option value="tons_desc" {% if ws.filters.sort_by == 'tons_desc' %}selected{% endif %}>Más Toneladas</option>
+      </select>
+    </div>
+
+    <div class="ct-f-actions">
+      <button type="submit" class="btn-primary ct-btn-ws">Auditar</button>
+      {% if ws.filters.q or ws.filters.sach or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.equipment != 'TODOS' %}
+        <a href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}" class="btn-secondary-apple">Limpiar</a>
+      {% endif %}
+    </div>
+  </form>
+
+  <!-- Top SACH Tariff Positions Ribbon -->
+  {% if ws.top_sachs %}
+  <div class="ct-ribbon-card">
+    <div class="ct-ribbon-head">
+      <span>🛃 Posiciones Arancelarias SACH de mayor volumen (click para aislar el insumo exacto):</span>
+      {% if ws.filters.sach %}
+        <a href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&equipment={{ ws.filters.equipment }}&target_price={{ ws.filters.target_price }}&aladi_filter={{ ws.filters.aladi_filter }}" class="ct-ribbon-clear">✕ Quitar SACH {{ ws.filters.sach }}</a>
+      {% endif %}
+    </div>
+    <div class="ct-ribbon-pills">
+      {% for sc in ws.top_sachs %}
+      <a href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&equipment={{ ws.filters.equipment }}&target_price={{ ws.filters.target_price }}&aladi_filter={{ ws.filters.aladi_filter }}&sach={{ '' if sc.active else sc.code|urlencode }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-ribbon-pill {% if sc.active %}active{% endif %}">
+        <strong class="ct-mono">{{ sc.code }}</strong>
+        <span>{{ sc.med_cif_tn_str }}</span>
+        <small>{{ sc.product }} · ALADI {{ sc.aladi_pct }}%</small>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Semantic Responsive Supply Table -->
+  <section class="ct-table-card">
+    <div class="ct-table-meta">
+      <div>
+        <strong>{{ ws.total_items }} plantas / industrias</strong> auditadas
+        {% if ws.filters.sach %} · Posición: <span class="ct-inline-tag ct-mono">SACH {{ ws.filters.sach }}</span>{% endif %}
+        {% if ws.filters.q %} · Búsqueda: <span class="ct-inline-tag">{{ ws.filters.q }}</span>{% endif %}
+      </div>
+      <div class="ct-page-info">Página {{ ws.page }} de {{ ws.total_pages }}</div>
+    </div>
+
+    {% if ws.rows %}
+    <div tabindex="0" role="region" aria-label="Tabla de compras industriales y costos CIF CrossTrade Supply" class="ct-table-wrap">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Industria / Planta Compradora</th>
+            <th scope="col">Insumo, SACH &amp; Marca Proveedora</th>
+            <th scope="col">Costo Unitario (USD/tn CIF)</th>
+            <th scope="col">Arancel, ALADI &amp; Volumen</th>
+            <th scope="col">Carga &amp; Operadores Habilitados</th>
+            <th scope="col">Estructura</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in ws.rows %}
+          <tr class="ct-row-main">
+            <th scope="row" class="ct-col-company">
+              <div class="ct-comp-name">{{ item.name }}</div>
+              <div class="ct-comp-meta">
+                <span class="ct-badge-soft">{{ item.category }}</span>
+                <span class="ct-mono">{{ item.tax_id }}</span>
+              </div>
+              <div class="ct-quick-links">
+                <a href="{{ item.web_url }}" target="_blank" rel="noopener" class="ct-link-chip">🌐 Web</a>
+                <a href="{{ item.gmaps_url }}" target="_blank" rel="noopener" class="ct-link-chip">📍 Maps</a>
+                <button type="button" class="ct-link-chip" onclick="openClientMapModal('{{ item.map_payload }}')">🗺️ Mapa</button>
+                <button type="button" class="ct-link-chip" onclick="openClientContactModal({{ item.id }})">👤 Contacto</button>
+              </div>
+            </th>
+
+            <td class="ct-col-product">
+              <div class="ct-sach-line">
+                <span class="ct-sach-badge">SACH {{ item.primary_sach }}</span>
+                <span class="ct-prod-main">{{ item.primary_product }}</span>
+              </div>
+              {% if item.top_brands %}
+              <div class="ct-tag-list">
+                {% for b in item.top_brands %}
+                  <span class="ct-brand-tag">🏭 {{ b }}</span>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </td>
+
+            <td class="ct-col-price">
+              <div class="ct-price-big">{{ item.med_cif_tn_str }} <small>/tn CIF</small></div>
+              <div class="ct-price-cif">{{ item.med_fob_tn_str }}{% if item.freight_per_tn_str %} · {{ item.freight_per_tn_str }}{% endif %}</div>
+              {% if item.delta_label %}
+                <div class="ct-delta-pill {{ item.delta_cls }}">{{ item.delta_label }}</div>
+              {% endif %}
+            </td>
+
+            <td class="ct-col-aladi">
+              {% if item.aladi_pct >= 50 %}
+                <span class="ct-aladi-ok">✅ ALADI 0% ({{ item.aladi_pct }}%)</span>
+              {% else %}
+                <span class="ct-aladi-warn">⚠️ Sin ALADI mayoritario ({{ item.aladi_pct }}%)</span>
+              {% endif %}
+              {% if item.adv_usd > 0 %}
+                <div class="ct-adv-paid">Arancel pagado: <strong>{{ item.adv_usd_str }}</strong> ({{ item.avg_adv_pct }}%)</div>
+              {% endif %}
+              <div class="ct-vol-sub"><strong>{{ item.cif_str }}</strong> · {{ item.tons_str }} tn ({{ item.ops }} ops)</div>
+            </td>
+
+            <td class="ct-col-ops">
+              <div class="ct-cargo-row">
+                <span class="ct-cargo-badge ct-cargo-{{ item.equipment|lower }}">{{ item.equipment }} · {{ item.cargo_type }}</span>
+              </div>
+              <div class="ct-op-line"><strong>Transp.:</strong> {{ item.top_carriers[:2]|join(', ') if item.top_carriers else 'N/D' }}</div>
+              <div class="ct-op-line"><strong>Agente:</strong> {{ item.top_agents[0] if item.top_agents else 'Directo / N/D' }}</div>
+            </td>
+
+            <td class="ct-col-actions">
+              <button type="button" class="ct-expand-btn" aria-expanded="false" onclick="toggleWsDetail('sup-det-{{ item.id }}', this)">
+                Costos ▾
+              </button>
+            </td>
+          </tr>
+          <tr id="sup-det-{{ item.id }}" class="ct-row-detail hidden">
+            <td colspan="6">
+              <div class="ct-detail-grid">
+                <div class="ct-detail-box">
+                  <h4>📊 Estructura de Costo Puesto en Destino</h4>
+                  <div class="ct-cost-stack" role="img" aria-label="Desglose FOB {{ item.fob_share }}%, Flete {{ item.freight_share }}%, Seguro {{ item.ins_share }}%, Arancel {{ item.adv_share }}%">
+                    <div class="ct-cs-fob" style="width: {{ item.fob_share }}%;"></div>
+                    <div class="ct-cs-frt" style="width: {{ item.freight_share }}%;"></div>
+                    <div class="ct-cs-ins" style="width: {{ item.ins_share }}%;"></div>
+                    <div class="ct-cs-adv" style="width: {{ item.adv_share }}%;"></div>
+                  </div>
+                  <div class="ct-cost-legend">
+                    <span><i class="dot-fob"></i> FOB {{ item.fob_share }}%</span>
+                    <span><i class="dot-frt"></i> Flete {{ item.freight_share }}%</span>
+                    <span><i class="dot-ins"></i> Seguro {{ item.ins_share }}%</span>
+                    <span><i class="dot-adv"></i> Arancel {{ item.adv_share }}%</span>
+                  </div>
+                  <p class="ct-det-line" style="margin-top: 0.5rem;"><strong>Última operación:</strong> {{ item.last_date }} · Corredor: {{ item.origin }} → {{ item.dest }}</p>
+                </div>
+                <div class="ct-detail-box">
+                  <h4>🛃 Posiciones SACH Compradas y Costo CIF/tn</h4>
+                  <ul class="ct-mini-list">
+                    {% for sb in item.sach_breakdown %}
+                      <li><span><strong class="ct-mono">{{ sb.code }}</strong> {{ sb.product }} <small>({{ sb.ops }})</small></span><strong>{{ sb.med_cif_tn_str }}</strong></li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                <div class="ct-detail-box">
+                  <h4>🚛 Operadores Logísticos &amp; Agentes de Aduana</h4>
+                  <p class="ct-det-line"><strong>Transportistas:</strong> {{ item.top_carriers|join(', ') if item.top_carriers else 'No declarado' }}</p>
+                  <p class="ct-det-line"><strong>Agentes de Aduana:</strong> {{ item.top_agents|join(', ') if item.top_agents else 'No declarado' }}</p>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if ws.total_pages > 1 %}
+    <nav class="ct-pagination" aria-label="Paginación">
+      {% if ws.page > 1 %}
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&sach={{ ws.filters.sach|urlencode }}&equipment={{ ws.filters.equipment }}&aladi_filter={{ ws.filters.aladi_filter }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page - 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">← Anterior</a>
+      {% endif %}
+      <span>Página {{ ws.page }} de {{ ws.total_pages }}</span>
+      {% if ws.page < ws.total_pages %}
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&sach={{ ws.filters.sach|urlencode }}&equipment={{ ws.filters.equipment }}&aladi_filter={{ ws.filters.aladi_filter }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page + 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">Siguiente →</a>
+      {% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="ct-empty-state">
+      <div class="ct-empty-ico">⚙️</div>
+      <h3>Sin plantas detectadas con estos filtros</h3>
+      <p>Probá limpiar el código SACH o cambiar el tipo de carga para ver todas las compras industriales.</p>
+      <a href="/crosstrade/workspace?product=supply" class="btn-primary">Ver todo CrossTrade Supply</a>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleWsDetail(id, btn) {
+    const row = document.getElementById(id);
+    if (!row) return;
+    const isHidden = row.classList.toggle('hidden');
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(!isHidden));
+      btn.textContent = isHidden ? 'Costos ▾' : 'Ocultar ▴';
+    }
+  }
+</script>
+{% endblock %}

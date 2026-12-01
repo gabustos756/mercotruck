@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+
+{% block title %}CrossTrade Freight — Radar Logístico FTL, Frío, IMO y Retornos{% endblock %}
+
+{% block content %}
+<div class="ct-ws ct-ws-freight">
+  <!-- Compact Single-Row Product Context Bar -->
+  <div class="ct-ws-topbar">
+    <div class="ct-ws-topbar-left">
+      <a href="/radar/setup" class="ct-back-wiz">← Reconfigurar Radar</a>
+      <span class="ct-ws-sep" aria-hidden="true">/</span>
+      <span class="ct-ws-prod-pill ct-pill-freight">🚛 CrossTrade Freight</span>
+      <span class="ct-ws-obj-pill">{{ ws.objective_label }}</span>
+      {% if ws.client_name %}
+        <span class="ct-ws-client-pill">Reunión: <strong>{{ ws.client_name }}</strong></span>
+      {% endif %}
+    </div>
+    <div class="ct-ws-switcher" role="navigation" aria-label="Cambiar Producto CrossTrade">
+      <a href="/crosstrade/workspace?product=market{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">🌾 Market</a>
+      <a href="/crosstrade/workspace?product=supply{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">⚙️ Supply</a>
+      <a href="/crosstrade/workspace?product=freight{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn active">🚛 Freight</a>
+    </div>
+  </div>
+
+  <!-- Product Header -->
+  <header class="ct-ws-header">
+    <div>
+      <h1 class="ct-ws-title">Radar Logístico FTL, Flota Especial &amp; Retornos</h1>
+      <p class="ct-ws-sub">
+        Detectá dadores reales de camión completo (<strong>Seco, Frío e IMO</strong>), verificá <strong>quién paga el flete por Incoterm</strong>, qué transportistas operan hoy cada cuenta y compará contra tu tarifa objetivo.
+      </p>
+    </div>
+    <div class="ct-ws-dir-toggle" role="group" aria-label="Sentido de tráfico">
+      <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&target_price={{ ws.filters.target_price }}&fuente=IMPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'IMPO' %}active{% endif %}">🇦🇷 → 🇨🇱 Ida Arg-Chile</a>
+      <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&target_price={{ ws.filters.target_price }}&fuente=EXPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'EXPO' %}active{% endif %}">🇨🇱 → 🇦🇷 Retornos Chile</a>
+      <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&target_price={{ ws.filters.target_price }}&fuente=TODAS{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'TODAS' %}active{% endif %}">Ambos</a>
+    </div>
+  </header>
+
+  <!-- 4 Freight-Only KPI Cards -->
+  <section class="ct-kpi-strip" aria-label="Indicadores de transporte y flota">
+    <article class="ct-kpi-card ct-kpi-accent">
+      <div class="ct-kpi-label">Dadores de Carga FTL Activos</div>
+      <div class="ct-kpi-val">{{ ws.kpis.total_companies_str }}</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.total_trucks_str }} camiones completos · {{ ws.kpis.backhaul_trucks_str }} retornos</div>
+    </article>
+
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Flete Mediano de Mercado</div>
+      <div class="ct-kpi-val">{{ ws.kpis.med_fpt_str }}</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.range_fpt_str }}</div>
+    </article>
+
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Gasto Total en Fletes Terrestres</div>
+      <div class="ct-kpi-val">{{ ws.kpis.total_freight_str }}</div>
+      <div class="ct-kpi-meta">Seco: {{ ws.kpis.seco_trucks_str }} · Frío: {{ ws.kpis.frio_trucks_str }} · IMO: {{ ws.kpis.imo_trucks_str }}</div>
+    </article>
+
+    {% if ws.filters.target_val %}
+    <article class="ct-kpi-card ct-kpi-highlight">
+      <div class="ct-kpi-label">Cuentas Ganables vs. {{ ws.kpis.target_val_str }}</div>
+      <div class="ct-kpi-val">{{ ws.kpis.competitive_count }} dadores</div>
+      <div class="ct-kpi-meta">Hoy pagan por encima o igual a tu tarifa objetivo</div>
+    </article>
+    {% else %}
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Flota Especializada (Frío + IMO)</div>
+      <div class="ct-kpi-val">{{ ws.kpis.frio_trucks_str }} ❄️ · {{ ws.kpis.imo_trucks_str }} ☣️</div>
+      <div class="ct-kpi-meta">Cargas refrigeradas y peligrosas de mayor margen</div>
+    </article>
+    {% endif %}
+  </section>
+
+  <!-- Freight Filter Bar -->
+  <form method="GET" action="/crosstrade/workspace" class="ct-ws-filters" id="ctFreightFilterForm">
+    <input type="hidden" name="product" value="freight">
+    <input type="hidden" name="objective" value="{{ ws.objective }}">
+    <input type="hidden" name="fuente" value="{{ ws.filters.fuente }}">
+    {% if ws.client_name %}<input type="hidden" name="client_name" value="{{ ws.client_name }}">{% endif %}
+
+    <div class="ct-f-group">
+      <label for="fEq">Flota / Equipo</label>
+      <select id="fEq" name="equipment" class="select-field">
+        <option value="TODOS" {% if ws.filters.equipment == 'TODOS' %}selected{% endif %}>Toda la flota</option>
+        <option value="SECO" {% if ws.filters.equipment == 'SECO' %}selected{% endif %}>📦 Carga Seca</option>
+        <option value="FRIO" {% if ws.filters.equipment == 'FRIO' %}selected{% endif %}>❄️ Cadena de Frío</option>
+        <option value="IMO" {% if ws.filters.equipment == 'IMO' %}selected{% endif %}>☣️ Carga Peligrosa IMO</option>
+      </select>
+    </div>
+
+    <div class="ct-f-group">
+      <label for="fPayer">Quién Paga el Flete</label>
+      <select id="fPayer" name="payer_filter" class="select-field">
+        <option value="TODOS" {% if ws.filters.payer_filter == 'TODOS' %}selected{% endif %}>Cualquier Incoterm</option>
+        <option value="COMPRADOR" {% if ws.filters.payer_filter == 'COMPRADOR' %}selected{% endif %}>Paga Comprador (FOB/FCA/EXW)</option>
+        <option value="EXPORTADOR" {% if ws.filters.payer_filter == 'EXPORTADOR' %}selected{% endif %}>Paga Exportador (CIF/CFR/CPT)</option>
+      </select>
+    </div>
+
+    <div class="ct-f-group">
+      <label for="fCat">Rubro / Carga</label>
+      <select id="fCat" name="category" class="select-field">
+        <option value="TODAS" {% if ws.filters.category == 'TODAS' %}selected{% endif %}>Todos los rubros</option>
+        {% for c in ws.categories %}
+          <option value="{{ c }}" {% if ws.filters.category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group ct-f-grow">
+      <label for="fQ">Dador, Ciudad o Transportista Competidor</label>
+      <input type="text" id="fQ" name="q" value="{{ ws.filters.q }}" class="input-field" placeholder="Ej. Mendoza, Rosario, Furlong, Bunge, carnes...">
+    </div>
+
+    <div class="ct-f-group">
+      <label for="fPrice">Tu Tarifa (USD/camión)</label>
+      <input type="number" step="any" min="0" id="fPrice" name="target_price" value="{{ ws.filters.target_price }}" class="input-field" placeholder="Ej. 2400">
+    </div>
+
+    <div class="ct-f-actions">
+      <button type="submit" class="btn-primary ct-btn-ws">Filtrar</button>
+      {% if ws.filters.q or ws.filters.lane or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.equipment != 'TODOS' or ws.filters.payer_filter != 'TODOS' %}
+        <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}" class="btn-secondary-apple">Limpiar</a>
+      {% endif %}
+    </div>
+  </form>
+
+  <!-- Top Corridors / Lanes Ribbon -->
+  {% if ws.top_lanes %}
+  <div class="ct-ribbon-card">
+    <div class="ct-ribbon-head">
+      <span>🛣️ Corredores de mayor tráfico FTL (click para aislar la ruta):</span>
+      {% if ws.filters.lane %}
+        <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&target_price={{ ws.filters.target_price }}" class="ct-ribbon-clear">✕ Quitar corredor</a>
+      {% endif %}
+    </div>
+    <div class="ct-ribbon-pills">
+      {% for ln in ws.top_lanes %}
+      <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&target_price={{ ws.filters.target_price }}&lane={{ '' if ln.active else ln.lane|urlencode }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-ribbon-pill {% if ln.active %}active{% endif %}">
+        <strong>{{ ln.lane }}</strong>
+        <span>{{ ln.med_fpt_str }}</span>
+        <small>{{ ln.trucks_str }} camiones</small>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Semantic Responsive Freight Table -->
+  <section class="ct-table-card">
+    <div class="ct-table-meta">
+      <div>
+        <strong>{{ ws.total_items }} dadores de carga FTL</strong> detectados
+        {% if ws.filters.lane %} · Corredor: <span class="ct-inline-tag">{{ ws.filters.lane }}</span>{% endif %}
+        {% if ws.filters.q %} · Búsqueda: <span class="ct-inline-tag">{{ ws.filters.q }}</span>{% endif %}
+      </div>
+      <div class="ct-page-info">Página {{ ws.page }} de {{ ws.total_pages }}</div>
+    </div>
+
+    {% if ws.rows %}
+    <div tabindex="0" role="region" aria-label="Tabla de dadores de carga FTL CrossTrade Freight" class="ct-table-wrap">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Dador de Carga (Empresa)</th>
+            <th scope="col">Corredor Real &amp; Equipo</th>
+            <th scope="col">Quién Paga el Flete</th>
+            <th scope="col">Volumen de Flota</th>
+            <th scope="col">Flete Real (USD/camión)</th>
+            <th scope="col">Transportistas Actuales</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in ws.rows %}
+          <tr class="ct-row-main">
+            <th scope="row" class="ct-col-company">
+              <div class="ct-comp-name">{{ item.name }}</div>
+              <div class="ct-comp-meta">
+                <span class="ct-badge-soft">{{ item.direction_badge }}</span>
+                <span>{{ item.category }}</span>
+              </div>
+              <div class="ct-quick-links">
+                <a href="{{ item.web_url }}" target="_blank" rel="noopener" class="ct-link-chip">🌐 Web</a>
+                <a href="{{ item.gmaps_url }}" target="_blank" rel="noopener" class="ct-link-chip">📍 Maps</a>
+                <button type="button" class="ct-link-chip" onclick="openClientMapModal('{{ item.map_payload }}')">🗺️ Ver Ruta</button>
+                <button type="button" class="ct-link-chip" onclick="openClientContactModal({{ item.id }})">👤 Contacto</button>
+              </div>
+            </th>
+
+            <td class="ct-col-lane">
+              <div class="ct-lane-main">{{ item.origin }} → {{ item.dest }}</div>
+              <div class="ct-cargo-row">
+                <span class="ct-cargo-badge ct-cargo-{{ item.equipment|lower }}">{{ item.equipment }}</span>
+                <span class="ct-lane-border">Paso: {{ item.border }}</span>
+              </div>
+            </td>
+
+            <td class="ct-col-payer">
+              <span class="ct-payer-pill {{ item.payer.badge_cls }}">{{ item.payer.label }} ({{ item.payer.code }})</span>
+              <div class="ct-payer-tip">{{ item.payer.who_to_call }}</div>
+            </td>
+
+            <td class="ct-col-vol">
+              <div class="ct-vol-main">{{ item.trucks_str }} {{ 'camión' if item.trucks == 1 else 'camiones' }}</div>
+              <div class="ct-vol-sub"><strong>{{ item.trucks_per_month }} cam/mes</strong> · {{ item.tons_str }} tn</div>
+              <div class="ct-vol-date">Gasto: {{ item.freight_total_str }} · Últ: {{ item.last_date }}</div>
+            </td>
+
+            <td class="ct-col-price">
+              <div class="ct-price-big">{{ item.med_fpt_str }} <small>/cam</small></div>
+              <div class="ct-price-cif">Rango: {{ item.range_fpt_str }}</div>
+              {% if item.delta_label %}
+                <div class="ct-delta-pill {{ item.delta_cls }}">{{ item.delta_label }}</div>
+              {% endif %}
+            </td>
+
+            <td class="ct-col-carriers">
+              {% if item.carrier_breakdown %}
+                <div class="ct-carrier-top">
+                  <strong>{{ item.carrier_breakdown[0].name }}</strong>
+                  <span class="ct-share-pill">{{ item.carrier_breakdown[0].share_pct }}%</span>
+                </div>
+                {% if item.carriers_count > 1 %}
+                  <div class="ct-carrier-more">+ {{ item.carriers_count - 1 }} transportista(s) más</div>
+                {% endif %}
+              {% else %}
+                <div class="ct-carrier-more">Sin transportista declarado</div>
+              {% endif %}
+              <button type="button" class="ct-expand-btn" style="margin-top: 0.4rem;" aria-expanded="false" onclick="toggleWsDetail('frt-det-{{ item.id }}', this)">
+                Ver 100% flota ▾
+              </button>
+            </td>
+          </tr>
+          <tr id="frt-det-{{ item.id }}" class="ct-row-detail hidden">
+            <td colspan="6">
+              <div class="ct-detail-grid">
+                <div class="ct-detail-box">
+                  <h4>🚛 100% Transportistas Competidores ({{ item.carriers_count }})</h4>
+                  {% if item.carrier_breakdown %}
+                    <ul class="ct-mini-list">
+                      {% for cb in item.carrier_breakdown %}
+                        <li><span>{{ cb.name }}</span><strong>{{ cb.trucks }} cam ({{ cb.share_pct }}%)</strong></li>
+                      {% endfor %}
+                    </ul>
+                  {% else %}
+                    <p class="ct-muted">Sin transportistas declarados en aduana.</p>
+                  {% endif %}
+                </div>
+                <div class="ct-detail-box">
+                  <h4>🛣️ Corredores Frecuentes y Flete Mediano</h4>
+                  <ul class="ct-mini-list">
+                    {% for lb in item.lane_breakdown %}
+                      <li><span>{{ lb.lane }} <small>({{ lb.trucks }} cam)</small></span><strong>{{ lb.med_fpt_str }}</strong></li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                <div class="ct-detail-box">
+                  <h4>📋 Ficha Operativa del Dador</h4>
+                  <p class="ct-det-line"><strong>RUT / ID:</strong> {{ item.tax_id }}</p>
+                  <p class="ct-det-line"><strong>Estiba habitual:</strong> {{ item.stowage }}</p>
+                  <p class="ct-det-line"><strong>Incoterm predominante:</strong> {{ item.payer.code }} ({{ item.payer.label }})</p>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if ws.total_pages > 1 %}
+    <nav class="ct-pagination" aria-label="Paginación">
+      {% if ws.page > 1 %}
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&lane={{ ws.filters.lane|urlencode }}&target_price={{ ws.filters.target_price }}&page={{ ws.page - 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">← Anterior</a>
+      {% endif %}
+      <span>Página {{ ws.page }} de {{ ws.total_pages }}</span>
+      {% if ws.page < ws.total_pages %}
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&lane={{ ws.filters.lane|urlencode }}&target_price={{ ws.filters.target_price }}&page={{ ws.page + 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">Siguiente →</a>
+      {% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="ct-empty-state">
+      <div class="ct-empty-ico">🚛</div>
+      <h3>Sin dadores FTL con estos filtros</h3>
+      <p>Probá ampliar el tipo de flota o quitar el filtro de corredor/Incoterm.</p>
+      <a href="/crosstrade/workspace?product=freight" class="btn-primary">Ver todo CrossTrade Freight</a>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleWsDetail(id, btn) {
+    const row = document.getElementById(id);
+    if (!row) return;
+    const isHidden = row.classList.toggle('hidden');
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(!isHidden));
+      btn.textContent = isHidden ? 'Ver 100% flota ▾' : 'Ocultar ▴';
+    }
+  }
+</script>
+{% endblock %}

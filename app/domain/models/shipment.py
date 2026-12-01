@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, Date, DateTime, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -13,7 +13,7 @@ class SofttradeShipment(Base):
     item = Column(String(50), nullable=True)
     shipment_date = Column(Date, index=True, nullable=True)
     
-    customs_sach_code = Column(String(50), nullable=True)
+    customs_sach_code = Column(String(50), index=True, nullable=True)
     customs_office = Column(String(100), index=True, nullable=True) # Aduana
     origin_str = Column(String(150), index=True, nullable=True)
     destination_str = Column(String(150), index=True, nullable=True)
@@ -23,6 +23,7 @@ class SofttradeShipment(Base):
     gross_weight_kg = Column(Float, default=0.0)
     bultos_count = Column(Integer, default=0)
     trucks_count = Column(Integer, default=1)
+    is_ftl = Column(Boolean, default=True, index=True) # True = FTL camión completo; False = carga parcial/consolidada/otra vía
     
     freight_usd = Column(Float, default=0.0)
     freight_per_truck_usd = Column(Float, default=0.0)
@@ -33,6 +34,24 @@ class SofttradeShipment(Base):
     stowage_type = Column(String(100), nullable=True)
     fob_usd = Column(Float, default=0.0)
     cif_usd = Column(Float, default=0.0)
+
+    # CrossTrade Universal Comex Fields (para ingestas multi-país, multi-vía y productos Market/Supply)
+    transport_mode = Column(String(60), default="CARRETERO-TERRESTRE", index=True)
+    origin_country = Column(String(80), nullable=True, index=True)
+    destination_country = Column(String(80), nullable=True, index=True)
+    brand_name = Column(String(160), nullable=True, index=True)
+    variety_desc = Column(String(255), nullable=True)
+    fob_unit_usd = Column(Float, default=0.0)
+    cif_unit_usd = Column(Float, default=0.0)
+    commercial_qty = Column(Float, default=0.0)
+    commercial_unit = Column(String(60), nullable=True)
+    insurance_usd = Column(Float, default=0.0)
+    advalorem_usd = Column(Float, default=0.0)
+    advalorem_pct = Column(Float, default=0.0)
+    aladi_agreement = Column(String(60), nullable=True)
+    payment_terms = Column(String(120), nullable=True)
+    cargo_type = Column(String(60), nullable=True, index=True)
+    agent_name = Column(String(255), nullable=True, index=True)
     
     merchandise_desc = Column(Text, nullable=True)
     product_clean = Column(String(200), index=True, nullable=True)

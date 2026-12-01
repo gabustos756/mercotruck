@@ -200,8 +200,13 @@ async def test_crosstrade_maria_and_three_verticals():
         matias_dash = await ac.get("/dashboard")
         assert matias_dash.status_code == 200
         assert "ct-verticals-bar" not in matias_dash.text
-        assert "CROSSTRADE" not in matias_dash.text
+        assert "logo_crosstrade.svg" in matias_dash.text
         assert "/static/images/mercotruck_logo_petrol.png" in matias_dash.text
+
+        # Favicon global es el de CrossTrade (no Mercotruck)
+        fav_res = await ac.get("/favicon.ico")
+        assert fav_res.status_code == 200
+        assert "ctBg" in fav_res.text
 
         # Backend forces Matías to his Mercotruck product even if ?vertical=V1_ALIMENTOS is passed manually
         matias_bypass = await ac.get("/dashboard?vertical=V1_ALIMENTOS")
@@ -211,7 +216,12 @@ async def test_crosstrade_maria_and_three_verticals():
         assert "Precio FOB/kg" not in matias_bypass.text
         assert "Inteligencia de Clientes &amp; Tarifas FTL" in matias_bypass.text
 
-        # 2. María (Asesor Comercial CrossTrade, role=COMMERCIAL, company_id=2) sees CrossTrade + all 3 verticals cleanly
+        # Matías cannot access any CrossTrade workspace directly
+        assert (await ac.get("/crosstrade/workspace?product=market", follow_redirects=False)).status_code == 303
+        assert (await ac.get("/crosstrade/workspace?product=supply", follow_redirects=False)).status_code == 303
+        assert (await ac.get("/crosstrade/workspace?product=freight", follow_redirects=False)).status_code == 303
+
+        # 2. María (Asesor Comercial CrossTrade, role=COMMERCIAL, company_id=2) operates inside the 3 dedicated Workspaces
         maria_login = await ac.post(
             "/login",
             data={"email": "maria@crosstrade.com", "password": "CrossTrade2026!"},
@@ -220,28 +230,42 @@ async def test_crosstrade_maria_and_three_verticals():
         assert maria_login.status_code in (302, 303)
         ac.cookies.set(COOKIE_AUTH_NAME, maria_login.cookies[COOKIE_AUTH_NAME])
 
-        # Default landing for María opens V1 Alimentos with full CrossTrade 3-vertical selector & NO Mercotruck private leak
-        maria_default = await ac.get("/dashboard")
-        assert maria_default.status_code == 200
-        assert "CROSSTRADE" in maria_default.text
-        assert "ct-verticals-bar" in maria_default.text
-        assert "Alimentos, Bebidas &amp; Agroindustria" in maria_default.text
-        assert "Valor Mercadería FOB" in maria_default.text
-        assert "Precio FOB/kg" in maria_default.text
-        assert "Sin clientes pisados" not in maria_default.text
-        assert "Cliente Mercotruck" not in maria_default.text
+        # Attempting /dashboard redirects María cleanly to /radar/setup (never leaks Mercotruck private dashboard)
+        maria_dash_redir = await ac.get("/dashboard", follow_redirects=False)
+        assert maria_dash_redir.status_code == 303
+        assert maria_dash_redir.headers.get("location") == "/radar/setup"
 
-        # Vertical 2: Minería & Industria
-        v2_res = await ac.get("/dashboard?vertical=V2_INDUSTRIA")
-        assert v2_res.status_code == 200
-        assert "Minería, Químicos, Plásticos &amp; Industria B2B" in v2_res.text
-        assert "Costo USD/tn" in v2_res.text
+        # Workspace 1: CrossTrade Market (Exportadores, Alimentos, Precios FOB/kg & Marcas)
+        mkt_res = await ac.get("/crosstrade/workspace?product=market&category=Aceites+y+grasas&target_price=1.20&client_name=Aceitera+Demo")
+        assert mkt_res.status_code == 200
+        assert "ct-ws-market" in mkt_res.text
+        assert "Mercado, Precios FOB/kg y Compradores" in mkt_res.text
+        assert "Banda de Precio Real (USD/kg FOB)" in mkt_res.text
+        assert "Aceitera Demo" in mkt_res.text
+        assert "Oportunidades vs. Tu Precio" in mkt_res.text
+        assert "Sin clientes pisados" not in mkt_res.text
+        assert "Softtrade" not in mkt_res.text
 
-        # Vertical 3: Transporte & Logística (shows Tarifa Referencia, NOT private Tarifa Mercotruck)
-        v3_res = await ac.get("/dashboard?vertical=V3_TRANSPORTE")
-        assert v3_res.status_code == 200
-        assert "Inteligencia de Clientes &amp; Tarifas FTL" in v3_res.text
-        assert "Tarifa Referencia" in v3_res.text
+        # Workspace 2: CrossTrade Supply (Importadores, Industria, Costos CIF/tn, SACH & ALADI 0%)
+        sup_res = await ac.get("/crosstrade/workspace?product=supply&target_price=1800&client_name=Minera+Demo")
+        assert sup_res.status_code == 200
+        assert "ct-ws-supply" in sup_res.text
+        assert "Compras Industriales, Benchmark CIF/tn &amp; ALADI" in sup_res.text
+        assert "Costo Unitario (USD/tn CIF)" in sup_res.text
+        assert "ALADI 0%" in sup_res.text
+        assert "Ahorro Detectado vs." in sup_res.text
+        assert "Sin clientes pisados" not in sup_res.text
+        assert "Softtrade" not in sup_res.text
+
+        # Workspace 3: CrossTrade Freight (Transporte FTL, Frío, IMO, Incoterms & Retornos)
+        frt_res = await ac.get("/crosstrade/workspace?product=freight&target_price=2200&client_name=Transporte+Demo")
+        assert frt_res.status_code == 200
+        assert "ct-ws-freight" in frt_res.text
+        assert "Radar Logístico FTL, Flota Especial &amp; Retornos" in frt_res.text
+        assert "Quién Paga el Flete" in frt_res.text
+        assert "Cuentas Ganables vs." in frt_res.text
+        assert "Sin clientes pisados" not in frt_res.text
+        assert "Softtrade" not in frt_res.text
 
         # María (COMMERCIAL) cannot access /presentacion or mutate Mercotruck tariffs/master-profiles
         assert (await ac.get("/presentacion", follow_redirects=False)).status_code == 403
@@ -251,7 +275,7 @@ async def test_crosstrade_maria_and_three_verticals():
         )
         assert tariff_write.status_code == 403
 
-        # 3. Superadmin sees EVERYTHING (3 verticals + Pitch Comercial)
+        # 3. Superadmin sees EVERYTHING (Wizard + all 3 Workspaces + Cliente Mercotruck + Pitch)
         sa_login = await ac.post(
             "/login",
             data={"email": "admin@crosstrade.com", "password": "ggsolutions123"},
@@ -262,5 +286,56 @@ async def test_crosstrade_maria_and_three_verticals():
         sa_dash = await ac.get("/dashboard")
         assert sa_dash.status_code == 200
         assert "CROSSTRADE" in sa_dash.text
-        assert "ct-verticals-bar" in sa_dash.text
-        assert "Pitch Comercial" in sa_dash.text
+        assert "ct-verticals-bar" not in sa_dash.text
+        assert "/presentacion" in sa_dash.text
+        assert "/radar/setup" in sa_dash.text
+        assert "/crosstrade/workspace?product=market" in sa_dash.text
+        assert (await ac.get("/crosstrade/workspace?product=supply")).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_crosstrade_wizard_and_live_lookup():
+    from app.etl.pipeline import init_db_tables
+    init_db_tables()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        # 1. Matías cannot access /radar/setup (redirected to /dashboard) nor /api/v1/crosstrade/lookup (403)
+        matias_login = await ac.post(
+            "/login",
+            data={"email": "mpalomino@mercotruck.com", "password": "Mercotruck2026!"},
+            follow_redirects=False
+        )
+        ac.cookies.set(COOKIE_AUTH_NAME, matias_login.cookies[COOKIE_AUTH_NAME])
+        assert (await ac.get("/radar/setup", follow_redirects=False)).status_code == 303
+        assert (await ac.get("/api/v1/crosstrade/lookup?q=LEDESMA")).status_code == 403
+
+        # 2. María (Asesor Comercial) logs in -> redirected directly to /radar/setup Wizard
+        maria_login = await ac.post(
+            "/login",
+            data={"email": "maria@crosstrade.com", "password": "CrossTrade2026!"},
+            follow_redirects=False
+        )
+        assert maria_login.status_code == 303
+        assert maria_login.headers.get("location") == "/radar/setup"
+        ac.cookies.set(COOKIE_AUTH_NAME, maria_login.cookies[COOKIE_AUTH_NAME])
+
+        wiz_res = await ac.get("/radar/setup")
+        assert wiz_res.status_code == 200
+        assert "Configurá el Radar para tu Cliente en 3 Pasos" in wiz_res.text
+        assert "CrossTrade Market" in wiz_res.text
+        assert "CrossTrade Supply" in wiz_res.text
+        assert "CrossTrade Freight" in wiz_res.text
+
+        # Live lookup detects real brand/company and real carrier
+        lk_brand = await ac.get("/api/v1/crosstrade/lookup?q=LEDESMA")
+        assert lk_brand.status_code == 200
+        b_data = lk_brand.json()
+        assert b_data["count"] >= 1
+        assert any("LEDESMA" in r["title"] for r in b_data["results"])
+
+        lk_carrier = await ac.get("/api/v1/crosstrade/lookup?q=FURLONG")
+        assert lk_carrier.status_code == 200
+        c_data = lk_carrier.json()
+        assert c_data["count"] >= 1
+        assert any(r["recommended_product"] == "freight" for r in c_data["results"])

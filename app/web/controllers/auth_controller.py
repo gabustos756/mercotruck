@@ -109,11 +109,12 @@ async def login_submit(
         expires_in=expires_in
     )
     
-    # Determinar URL de destino
+    # Determinar URL de destino (Asesor Comercial CrossTrade entra directo al Wizard de Diagnóstico)
+    default_home = "/radar/setup" if getattr(user, "company_id", 1) == 2 and user.role.value != "SUPERADMIN" else "/dashboard"
     if not next or next == "/" or next.startswith("/superadmin"):
-        target = "/dashboard"
+        target = default_home
     else:
-        target = next if (next.startswith("/") and not next.startswith("/login")) else "/dashboard"
+        target = next if (next.startswith("/") and not next.startswith("/login")) else default_home
     
     response = RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
     

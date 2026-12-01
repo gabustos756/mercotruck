@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+
+{% block title %}CrossTrade Market — Inteligencia de Precios, Marcas y Compradores{% endblock %}
+
+{% block content %}
+<div class="ct-ws ct-ws-market">
+  <!-- Compact Single-Row Product Context Bar -->
+  <div class="ct-ws-topbar">
+    <div class="ct-ws-topbar-left">
+      <a href="/radar/setup" class="ct-back-wiz">← Reconfigurar Radar</a>
+      <span class="ct-ws-sep" aria-hidden="true">/</span>
+      <span class="ct-ws-prod-pill ct-pill-market">🌾 CrossTrade Market</span>
+      <span class="ct-ws-obj-pill">{{ ws.objective_label }}</span>
+      {% if ws.client_name %}
+        <span class="ct-ws-client-pill">Reunión: <strong>{{ ws.client_name }}</strong></span>
+      {% endif %}
+    </div>
+    <div class="ct-ws-switcher" role="navigation" aria-label="Cambiar Producto CrossTrade">
+      <a href="/crosstrade/workspace?product=market{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn active">🌾 Market</a>
+      <a href="/crosstrade/workspace?product=supply{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">⚙️ Supply</a>
+      <a href="/crosstrade/workspace?product=freight{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">🚛 Freight</a>
+    </div>
+  </div>
+
+  <!-- Product Header -->
+  <header class="ct-ws-header">
+    <div>
+      <h1 class="ct-ws-title">Mercado, Precios FOB/kg y Compradores</h1>
+      <p class="ct-ws-sub">
+        Identificá quién compra en destino, qué marcas lideran el nicho y a qué precio real por kilo (<strong>USD/kg FOB y CIF</strong>) cierra tu competencia.
+      </p>
+    </div>
+    <div class="ct-ws-dir-toggle" role="group" aria-label="Sentido comercial">
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=IMPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'IMPO' %}active{% endif %}">🇦🇷 → 🇨🇱 Arg a Chile</a>
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=EXPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'EXPO' %}active{% endif %}">🇨🇱 → 🇦🇷 Chile a Arg</a>
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=TODAS{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'TODAS' %}active{% endif %}">Ambos</a>
+    </div>
+  </header>
+
+  <!-- 4 Market-Only KPI Cards -->
+  <section class="ct-kpi-strip" aria-label="Indicadores de mercado">
+    <article class="ct-kpi-card ct-kpi-accent">
+      <div class="ct-kpi-label">Volumen Comercial del Nicho</div>
+      <div class="ct-kpi-val">{{ ws.kpis.total_fob_str }}</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.total_ops_str }} operaciones auditadas · {{ ws.kpis.total_tons_str }}</div>
+    </article>
+
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Precio Mediano de Mercado (FOB)</div>
+      <div class="ct-kpi-val">{{ ws.kpis.med_fob_kg_str }}</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.range_fob_kg_str }}{% if ws.kpis.med_cif_kg_str %} · {{ ws.kpis.med_cif_kg_str }}{% endif %}</div>
+    </article>
+
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Compradores / Empresas Activas</div>
+      <div class="ct-kpi-val">{{ ws.kpis.total_companies_str }}</div>
+      <div class="ct-kpi-meta">Con contacto Web, Google Maps y detalle de marcas</div>
+    </article>
+
+    {% if ws.filters.target_val %}
+    <article class="ct-kpi-card ct-kpi-highlight">
+      <div class="ct-kpi-label">Oportunidades vs. Tu Precio ({{ ws.kpis.target_val_str }})</div>
+      <div class="ct-kpi-val">{{ ws.kpis.above_target_count }} empresas</div>
+      <div class="ct-kpi-meta">Comprando en línea o por encima de tu referencia FOB/kg</div>
+    </article>
+    {% else %}
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Marcas Comerciales Detectadas</div>
+      <div class="ct-kpi-val">{{ ws.kpis.brands_count_str }}</div>
+      <div class="ct-kpi-meta">Competidores y marcas activas en este segmento</div>
+    </article>
+    {% endif %}
+  </section>
+
+  <!-- Market Filter Bar -->
+  <form method="GET" action="/crosstrade/workspace" class="ct-ws-filters" id="ctMarketFilterForm">
+    <input type="hidden" name="product" value="market">
+    <input type="hidden" name="objective" value="{{ ws.objective }}">
+    <input type="hidden" name="fuente" value="{{ ws.filters.fuente }}">
+    {% if ws.client_name %}<input type="hidden" name="client_name" value="{{ ws.client_name }}">{% endif %}
+
+    <div class="ct-f-group">
+      <label for="mCat">Rubro / Categoría</label>
+      <select id="mCat" name="category" class="select-field">
+        <option value="TODAS" {% if ws.filters.category == 'TODAS' %}selected{% endif %}>Alimentos &amp; Agro (Todos)</option>
+        {% for c in ws.categories %}
+          <option value="{{ c }}" {% if ws.filters.category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group ct-f-grow">
+      <label for="mQ">Buscar Producto, Marca, Variedad o Empresa</label>
+      <input type="text" id="mQ" name="q" value="{{ ws.filters.q }}" class="input-field" placeholder="Ej. Aceite de oliva, Ledesma, harina, miel, Bunge...">
+    </div>
+
+    <div class="ct-f-group">
+      <label for="mPrice">Tu Precio Venta (USD/kg FOB)</label>
+      <input type="number" step="any" min="0" id="mPrice" name="target_price" value="{{ ws.filters.target_price }}" class="input-field" placeholder="Ej. 1.45">
+    </div>
+
+    <div class="ct-f-group">
+      <label for="mSort">Ordenar por</label>
+      <select id="mSort" name="sort_by" class="select-field">
+        <option value="fob_desc" {% if ws.filters.sort_by == 'fob_desc' %}selected{% endif %}>Mayor Volumen FOB</option>
+        <option value="tons_desc" {% if ws.filters.sort_by == 'tons_desc' %}selected{% endif %}>Más Toneladas</option>
+        <option value="price_desc" {% if ws.filters.sort_by == 'price_desc' %}selected{% endif %}>Precio USD/kg (Más alto)</option>
+        <option value="price_asc" {% if ws.filters.sort_by == 'price_asc' %}selected{% endif %}>Precio USD/kg (Más bajo)</option>
+        <option value="recent" {% if ws.filters.sort_by == 'recent' %}selected{% endif %}>Más Recientes</option>
+      </select>
+    </div>
+
+    <div class="ct-f-actions">
+      <button type="submit" class="btn-primary ct-btn-ws">Aplicar</button>
+      {% if ws.filters.q or ws.filters.brand or ws.filters.target_price or ws.filters.category != 'TODAS' %}
+        <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}" class="btn-secondary-apple">Limpiar</a>
+      {% endif %}
+    </div>
+  </form>
+
+  <!-- Top Brands Ribbon -->
+  {% if ws.top_brands %}
+  <div class="ct-ribbon-card">
+    <div class="ct-ribbon-head">
+      <span>🏷️ Marcas líderes en este nicho (click para filtrar):</span>
+      {% if ws.filters.brand %}
+        <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}" class="ct-ribbon-clear">✕ Quitar filtro marca "{{ ws.filters.brand }}"</a>
+      {% endif %}
+    </div>
+    <div class="ct-ribbon-pills">
+      {% for b in ws.top_brands %}
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&brand={{ '' if b.active else b.name|urlencode }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-ribbon-pill {% if b.active %}active{% endif %}">
+        <strong>{{ b.name }}</strong>
+        <span>{{ b.med_fob_kg_str }}</span>
+        <small>{{ b.fob_str }}</small>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Semantic Responsive Market Table -->
+  <section class="ct-table-card">
+    <div class="ct-table-meta">
+      <div>
+        <strong>{{ ws.total_items }} empresas</strong> encontradas
+        {% if ws.filters.brand %} · Marca: <span class="ct-inline-tag">{{ ws.filters.brand }}</span>{% endif %}
+        {% if ws.filters.q %} · Búsqueda: <span class="ct-inline-tag">{{ ws.filters.q }}</span>{% endif %}
+      </div>
+      <div class="ct-page-info">Página {{ ws.page }} de {{ ws.total_pages }}</div>
+    </div>
+
+    {% if ws.rows %}
+    <div tabindex="0" role="region" aria-label="Tabla de compradores y precios CrossTrade Market" class="ct-table-wrap">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Comprador / Empresa</th>
+            <th scope="col">Producto, Marcas &amp; Variedad</th>
+            <th scope="col">Volumen &amp; Frecuencia</th>
+            <th scope="col">Banda de Precio Real (USD/kg FOB)</th>
+            <th scope="col">Condición de Pago &amp; Flete</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in ws.rows %}
+          <tr class="ct-row-main">
+            <th scope="row" class="ct-col-company">
+              <div class="ct-comp-name">{{ item.name }}</div>
+              <div class="ct-comp-meta">
+                <span class="ct-badge-soft">{{ item.role_badge }}</span>
+                <span>{{ item.category }}</span>
+                <span class="ct-mono">{{ item.tax_id }}</span>
+              </div>
+              <div class="ct-quick-links">
+                <a href="{{ item.web_url }}" target="_blank" rel="noopener" class="ct-link-chip">🌐 Web</a>
+                <a href="{{ item.gmaps_url }}" target="_blank" rel="noopener" class="ct-link-chip">📍 Maps</a>
+                <button type="button" class="ct-link-chip" onclick="openClientMapModal('{{ item.map_payload }}')">🗺️ Ver Planta</button>
+                <button type="button" class="ct-link-chip" onclick="openClientContactModal({{ item.id }})">👤 Contacto</button>
+              </div>
+            </th>
+
+            <td class="ct-col-product">
+              <div class="ct-prod-main">{{ item.primary_product }}</div>
+              {% if item.top_brands %}
+              <div class="ct-tag-list">
+                {% for b in item.top_brands %}
+                  <span class="ct-brand-tag">🏷️ {{ b }}</span>
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% if item.top_varieties %}
+                <div class="ct-variety-line">{{ item.top_varieties[0][:68] }}</div>
+              {% endif %}
+            </td>
+
+            <td class="ct-col-vol">
+              <div class="ct-vol-main">{{ item.fob_str }}</div>
+              <div class="ct-vol-sub"><strong>{{ item.tons_str }} tn</strong> · {{ item.ops }} ops ({{ item.ops_per_month }}/mes)</div>
+              <div class="ct-vol-date">Últ. op: {{ item.last_date }}</div>
+            </td>
+
+            <td class="ct-col-price">
+              <div class="ct-price-big">{{ item.med_fob_kg_str }} <small>/kg</small></div>
+              {% if item.med_fob_kg > 0 %}
+              <div class="ct-price-bar-wrap" title="Rango P25 – P75 del comprador">
+                <span class="ct-pb-val">{{ item.min_fob_kg_str }}</span>
+                <div class="ct-pb-track">
+                  <div class="ct-pb-dot" style="left: {{ item.band_pos_pct }}%;"></div>
+                </div>
+                <span class="ct-pb-val">{{ item.max_fob_kg_str }}</span>
+              </div>
+              <div class="ct-price-cif">{{ item.med_cif_kg_str }}</div>
+              {% endif %}
+              {% if item.delta_label %}
+                <div class="ct-delta-pill {{ item.delta_cls }}">{{ item.delta_label }}</div>
+              {% endif %}
+            </td>
+
+            <td class="ct-col-pay">
+              <div class="ct-pay-main">{{ item.payment }}</div>
+              <div class="ct-pay-sub">
+                Incoterm: <strong>{{ item.incoterm }}</strong>
+                {% if item.freight_pct > 0 %} · Flete {{ item.freight_pct }}% del FOB{% endif %}
+              </div>
+              <div class="ct-pay-route">{{ item.origin }} → {{ item.dest }}</div>
+            </td>
+
+            <td class="ct-col-actions">
+              <button type="button" class="ct-expand-btn" aria-expanded="false" onclick="toggleWsDetail('mkt-det-{{ item.id }}', this)">
+                Desglose ▾
+              </button>
+            </td>
+          </tr>
+          <tr id="mkt-det-{{ item.id }}" class="ct-row-detail hidden">
+            <td colspan="6">
+              <div class="ct-detail-grid">
+                <div class="ct-detail-box">
+                  <h4>🏷️ Precios por Marca de este Comprador</h4>
+                  {% if item.brand_breakdown %}
+                    <ul class="ct-mini-list">
+                      {% for br in item.brand_breakdown %}
+                        <li><span>{{ br.name }} <small>({{ br.ops }} ops)</small></span><strong>{{ br.med_fob_kg_str }}</strong></li>
+                      {% endfor %}
+                    </ul>
+                  {% else %}
+                    <p class="ct-muted">Sin marcas diferenciadas en aduana para esta cuenta.</p>
+                  {% endif %}
+                </div>
+                <div class="ct-detail-box">
+                  <h4>📦 Productos &amp; Códigos Arancelarios (SACH)</h4>
+                  <div class="ct-tag-list" style="margin-bottom: 0.5rem;">
+                    {% for pr in item.top_products %}<span class="ct-mini-tag">{{ pr }}</span>{% endfor %}
+                  </div>
+                  <div class="ct-tag-list">
+                    {% for sc in item.top_sachs %}<span class="ct-mini-tag ct-mini-blue">SACH {{ sc }}</span>{% endfor %}
+                  </div>
+                </div>
+                <div class="ct-detail-box">
+                  <h4>🤝 Cadena Logística &amp; Agente de Aduana</h4>
+                  <p class="ct-det-line"><strong>Flete total estimado:</strong> {{ item.freight_str }}</p>
+                  <p class="ct-det-line"><strong>Transportistas:</strong> {{ item.top_carriers|join(', ') if item.top_carriers else 'No declarado' }}</p>
+                  <p class="ct-det-line"><strong>Agente Aduana:</strong> {{ item.top_agents|join(', ') if item.top_agents else 'Directo / N/D' }}</p>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if ws.total_pages > 1 %}
+    <nav class="ct-pagination" aria-label="Paginación">
+      {% if ws.page > 1 %}
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page - 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">← Anterior</a>
+      {% endif %}
+      <span>Página {{ ws.page }} de {{ ws.total_pages }}</span>
+      {% if ws.page < ws.total_pages %}
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page + 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">Siguiente →</a>
+      {% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="ct-empty-state">
+      <div class="ct-empty-ico">🌾</div>
+      <h3>Sin resultados con estos filtros</h3>
+      <p>Probá ampliar el rubro o quitar la marca/búsqueda para explorar todo el mercado disponible.</p>
+      <a href="/crosstrade/workspace?product=market" class="btn-primary">Ver todo CrossTrade Market</a>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleWsDetail(id, btn) {
+    const row = document.getElementById(id);
+    if (!row) return;
+    const isHidden = row.classList.toggle('hidden');
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(!isHidden));
+      btn.textContent = isHidden ? 'Desglose ▾' : 'Ocultar ▴';
+    }
+  }
+</script>
+{% endblock %}

@@ -9,48 +9,6 @@
 {% endblock %}
 
 {% block content %}
-{% if can_see_verticals %}
-<!-- CrossTrade 3-Verticals Bar (Solo Superadmin y Asesores Comerciales CrossTrade) -->
-<div class="ct-verticals-bar" role="navigation" aria-label="Selector de Verticales CrossTrade">
-  <div class="ct-verticals-label">
-    <span class="ct-mode-dot"></span>
-    <span>VERTICAL ACTIVA:</span>
-  </div>
-  <div class="ct-verticals-tabs">
-    <a href="/dashboard?vertical=V1_ALIMENTOS&fuente={{ filters.fuente }}&client_filter={{ filters.client_filter }}"
-       class="ct-vert-tab {% if active_vertical == 'V1_ALIMENTOS' %}active ct-vert-v1{% endif %}"
-       data-calc-title="Vertical 1 · Alimentos, Bebidas, Agroindustria y Consumo Masivo"
-       data-calc-tip="Filtra productores, exportadores, importadores y distribuidores de Aceites, Carnes/Frío, Harinas/Molinos, Lácteos, Azúcar/Dulces, Pet Food y Bebidas. Destaca Precio Unitario (USD/kg FOB y CIF), Marcas, Toneladas y Contacto Google Maps.">
-      <span class="ct-vert-icon">🌾</span>
-      <span class="ct-vert-text">
-        <strong>V1 · Alimentos &amp; Agro</strong>
-        <small>{{ stats.v1_count }} empresas · {{ stats.v1_fob_str }} FOB</small>
-      </span>
-    </a>
-    <a href="/dashboard?vertical=V2_INDUSTRIA&fuente={{ filters.fuente }}&client_filter={{ filters.client_filter }}"
-       class="ct-vert-tab {% if active_vertical == 'V2_INDUSTRIA' %}active ct-vert-v2{% endif %}"
-       data-calc-title="Vertical 2 · Minería, Químicos, Plásticos, Energía e Industria"
-       data-calc-tip="Filtra plantas mineras, químicas, plásticas, papeleras, siderúrgicas, energía y autopartes. Destaca Posición Arancelaria (Código SACH), Costo por Tonelada (USD/tn FOB y CIF), Logística IMO/Granel y Contacto Google Maps.">
-      <span class="ct-vert-icon">⚙️</span>
-      <span class="ct-vert-text">
-        <strong>V2 · Minería &amp; Industria</strong>
-        <small>{{ stats.v2_count }} empresas · {{ stats.v2_fob_str }} FOB</small>
-      </span>
-    </a>
-    <a href="/dashboard?vertical=V3_TRANSPORTE&fuente={{ filters.fuente }}&client_filter={{ filters.client_filter }}"
-       class="ct-vert-tab {% if active_vertical == 'V3_TRANSPORTE' or active_vertical == 'TODAS' %}active ct-vert-v3{% endif %}"
-       data-calc-title="Vertical 3 · Transporte Internacional, Cadena de Frío & Logística"
-       data-calc-tip="Motor logístico para empresas de transporte y agentes de carga: detecta dadores de carga en ambos sentidos, indica quién paga el flete, cuántos camiones mueven, qué transportistas usan hoy y compara contra el Tarifario activo.">
-      <span class="ct-vert-icon">🚛</span>
-      <span class="ct-vert-text">
-        <strong>V3 · Transporte &amp; Logística</strong>
-        <small>{{ stats.v3_count }} dadores FTL · Seco / Frío / IMO</small>
-      </span>
-    </a>
-  </div>
-</div>
-{% endif %}
-
 <header class="page-header">
   <div class="page-header-copy">
     <div class="page-eyebrow">

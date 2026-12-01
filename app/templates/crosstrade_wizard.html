@@ -1,0 +1,624 @@
+{% extends "base.html" %}
+
+{% block title %}CrossTrade — Configurador de Radar Comercial{% endblock %}
+
+{% block content %}
+<div class="ct-wiz-shell">
+  <!-- Hero Header -->
+  <header class="ct-wiz-hero">
+    <div class="ct-wiz-hero-left">
+      <div class="ct-wiz-eyebrow">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>CrossTrade Intelligence · Base Activa Multi-Sector</span>
+      </div>
+      <h1 class="ct-wiz-title">Configurá el Radar para tu Cliente en 3 Pasos</h1>
+      <p class="ct-wiz-sub">
+        Identificá la empresa en la base de comercio exterior, elegí el producto exacto y abrí un tablero 100% adaptado a su objetivo comercial.
+      </p>
+    </div>
+    <div class="ct-wiz-metrics-strip">
+      <div class="ct-wiz-metric">
+        <strong>{{ summary.total_shipments }}</strong>
+        <span>Operaciones</span>
+      </div>
+      <div class="ct-wiz-metric">
+        <strong>{{ summary.total_companies }}</strong>
+        <span>Empresas</span>
+      </div>
+      <div class="ct-wiz-metric">
+        <strong>{{ summary.total_brands }}</strong>
+        <span>Marcas</span>
+      </div>
+      <div class="ct-wiz-metric">
+        <strong>{{ summary.total_carriers }}</strong>
+        <span>Transportes</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Stepper Bar -->
+  <nav class="ct-stepper" aria-label="Pasos de configuración">
+    <button type="button" class="ct-step-btn active" id="stepInd1" onclick="goWizardStep(1)">
+      <span class="ct-step-num">1</span>
+      <span class="ct-step-copy">
+        <strong>Identificar Empresa</strong>
+        <small>Buscador en vivo + Radiografía</small>
+      </span>
+    </button>
+    <div class="ct-step-line"></div>
+    <button type="button" class="ct-step-btn" id="stepInd2" onclick="goWizardStep(2)">
+      <span class="ct-step-num">2</span>
+      <span class="ct-step-copy">
+        <strong>Tipo de Producto</strong>
+        <small>Market · Supply · Freight</small>
+      </span>
+    </button>
+    <div class="ct-step-line"></div>
+    <button type="button" class="ct-step-btn" id="stepInd3" onclick="goWizardStep(3)">
+      <span class="ct-step-num">3</span>
+      <span class="ct-step-copy">
+        <strong>Objetivo &amp; Rubro</strong>
+        <small>Parámetros y lanzamiento</small>
+      </span>
+    </button>
+  </nav>
+
+  <!-- STEP 1: IDENTIFICAR EMPRESA / BUSCADOR EN VIVO -->
+  <section class="ct-wiz-panel active" id="wizStep1">
+    <div class="ct-wiz-panel-head">
+      <div>
+        <h2>Paso 1 · ¿Con qué empresa, marca o transporte estás trabajando?</h2>
+        <p>Buscá si la empresa ya opera en nuestra base de comercio exterior para generar su radiografía automática y pre-cargar su rubro y competencia.</p>
+      </div>
+      <button type="button" class="btn-secondary-apple" onclick="skipEntityToManual()">
+        No figura en Aduana · Exploración manual →
+      </button>
+    </div>
+
+    <div class="ct-search-stage">
+      <div class="ct-search-input-wrap">
+        <svg class="ct-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="text"
+          id="ctLiveSearchInput"
+          class="ct-search-input"
+          placeholder="Escribí una razón social, marca, RUT o transportista (ej. LEDESMA, YPF, CARTOCOR, BUNGE, FURLONG)..."
+          autocomplete="off"
+          spellcheck="false"
+        >
+        <button type="button" id="ctSearchClearBtn" class="ct-search-clear hidden" onclick="clearEntitySearch()">✕</button>
+      </div>
+
+      <div class="ct-quick-chips">
+        <span class="ct-quick-label">Pruebas rápidas:</span>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('LEDESMA')">LEDESMA</button>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('BUNGE')">BUNGE</button>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('CARTOCOR')">CARTOCOR</button>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('YPF')">YPF</button>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('PROSUD')">PROSUD</button>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('FURLONG')">FURLONG (Transporte)</button>
+      </div>
+    </div>
+
+    <!-- Live Search Results -->
+    <div id="ctLookupStatus" class="ct-lookup-status hidden"></div>
+    <div id="ctLookupResults" class="ct-lookup-grid"></div>
+
+    <!-- Instant Radiography Card -->
+    <div id="ctRadioCard" class="ct-radio-card hidden">
+      <div class="ct-radio-top">
+        <div>
+          <div class="ct-radio-badges">
+            <span id="radioKindBadge" class="ct-pill-teal">Empresa Comex</span>
+            <span id="radioCatBadge" class="ct-pill-slate">Categoría</span>
+            <span id="radioRecBadge" class="ct-pill-amber">Recomendado: CrossTrade Market</span>
+          </div>
+          <h3 id="radioTitle" class="ct-radio-title">—</h3>
+          <div id="radioSubtitle" class="ct-radio-sub">—</div>
+        </div>
+        <button type="button" class="btn-primary ct-btn-lg" onclick="continueWithRadiography()">
+          Continuar con esta Radiografía →
+        </button>
+      </div>
+
+      <div class="ct-radio-kpis">
+        <div class="ct-rkpi">
+          <span>Volumen Comercial</span>
+          <strong id="radioFob">—</strong>
+          <small id="radioShipments">—</small>
+        </div>
+        <div class="ct-rkpi">
+          <span>Volumen Físico</span>
+          <strong id="radioTons">—</strong>
+          <small id="radioRoute">—</small>
+        </div>
+        <div class="ct-rkpi">
+          <span>Precio Unitario Mediano</span>
+          <strong id="radioUnitPrice">—</strong>
+          <small id="radioUnitTon">—</small>
+        </div>
+        <div class="ct-rkpi">
+          <span>Condición &amp; Arancel</span>
+          <strong id="radioPayment">—</strong>
+          <small id="radioAladi">—</small>
+        </div>
+      </div>
+
+      <div class="ct-radio-details">
+        <div class="ct-rdet-col">
+          <div class="ct-rdet-label">Productos / Rubros Detectados</div>
+          <div id="radioProducts" class="ct-tag-row"></div>
+        </div>
+        <div class="ct-rdet-col">
+          <div class="ct-rdet-label">Marcas &amp; Códigos SACH</div>
+          <div id="radioBrandsSach" class="ct-tag-row"></div>
+        </div>
+        <div class="ct-rdet-col">
+          <div class="ct-rdet-label">Oportunidad en su Mismo Nicho</div>
+          <div id="radioPeers" class="ct-peers-callout">—</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2: ELEGIR EL PRODUCTO (3 PRODUCTOS / 3 LAYOUTS) -->
+  <section class="ct-wiz-panel" id="wizStep2">
+    <div class="ct-wiz-panel-head">
+      <div>
+        <h2>Paso 2 · Elegí el Producto y Layout para esta Cuenta</h2>
+        <p>Cada producto abre un tablero diseñado exclusivamente para el perfil del cliente, sin columnas ni ruido de otros rubros.</p>
+      </div>
+      <button type="button" class="btn-secondary-apple" onclick="goWizardStep(1)">← Volver al Paso 1</button>
+    </div>
+
+    <div class="ct-products-grid">
+      <!-- Product 1: Market -->
+      <div class="ct-prod-card" id="prodCard-market" onclick="selectProduct('market')">
+        <div class="ct-prod-head">
+          <span class="ct-prod-icon">🌾</span>
+          <span class="ct-prod-rec-badge hidden" id="recBadge-market">★ Recomendado</span>
+        </div>
+        <h3>CrossTrade Market</h3>
+        <div class="ct-prod-audience">Productores, Exportadores, Alimentos &amp; Agro</div>
+        <p>Diseñado para empresas que <strong>venden o quieren exportar</strong>. Muestra quién compra en el exterior, qué marcas dominan y a qué precio por kilo vende la competencia.</p>
+        <ul class="ct-prod-bullets">
+          <li>Compradores reales en destino + Web y Google Maps</li>
+          <li>Precio real de competencia (<strong>USD/kg FOB y CIF</strong>)</li>
+          <li>Marcas comerciales, variedades y plazos de pago</li>
+        </ul>
+        <div class="ct-prod-foot">Layout: Inteligencia de Mercado &amp; Precios</div>
+      </div>
+
+      <!-- Product 2: Supply -->
+      <div class="ct-prod-card" id="prodCard-supply" onclick="selectProduct('supply')">
+        <div class="ct-prod-head">
+          <span class="ct-prod-icon">⚙️</span>
+          <span class="ct-prod-rec-badge hidden" id="recBadge-supply">★ Recomendado</span>
+        </div>
+        <h3>CrossTrade Supply</h3>
+        <div class="ct-prod-audience">Importadores, Minería, Químicos &amp; Compras B2B</div>
+        <p>Diseñado para <strong>gerentes de compras e industrias</strong> que importan materias primas, insumos mineros, plásticos, papel o repuestos y quieren optimizar costos.</p>
+        <ul class="ct-prod-bullets">
+          <li>Benchmark de costo puesto en planta (<strong>USD/tn CIF</strong>)</li>
+          <li>Filtro exacto por posición arancelaria (<strong>Código SACH</strong>)</li>
+          <li>Auditoría de aranceles <strong>ALADI 0%</strong> y transportes IMO</li>
+        </ul>
+        <div class="ct-prod-foot">Layout: Compras Industriales &amp; Benchmark</div>
+      </div>
+
+      <!-- Product 3: Freight -->
+      <div class="ct-prod-card" id="prodCard-freight" onclick="selectProduct('freight')">
+        <div class="ct-prod-head">
+          <span class="ct-prod-icon">🚛</span>
+          <span class="ct-prod-rec-badge hidden" id="recBadge-freight">★ Recomendado</span>
+        </div>
+        <h3>CrossTrade Freight</h3>
+        <div class="ct-prod-audience">Empresas de Transporte, Frío &amp; Forwarders</div>
+        <p>Diseñado para <strong>empresas de logística internacional</strong> que buscan dadores de carga reales (FTL Seco, Frío, IMO) y cargas de retorno para no volver vacíos.</p>
+        <ul class="ct-prod-bullets">
+          <li>Quién paga el flete (Incoterm) y origen real de planta</li>
+          <li>Volumen de camiones/mes y 100% de transportistas</li>
+          <li>Cruce contra tarifas propias y contacto Google Maps</li>
+        </ul>
+        <div class="ct-prod-foot">Layout: Radar Logístico &amp; Tarifas</div>
+      </div>
+    </div>
+
+    <div class="ct-wiz-actions-end">
+      <button type="button" class="btn-primary ct-btn-lg" onclick="goWizardStep(3)">
+        Configurar Objetivos y Parámetros →
+      </button>
+    </div>
+  </section>
+
+  <!-- STEP 3: OBJETIVO, RUBRO Y PARÁMETROS -->
+  <section class="ct-wiz-panel" id="wizStep3">
+    <div class="ct-wiz-panel-head">
+      <div>
+        <h2 id="step3Heading">Paso 3 · Definí el Objetivo y Parámetros del Radar</h2>
+        <p id="step3Subheading">Ajustá el rubro, el objetivo comercial y los valores de referencia antes de abrir el tablero.</p>
+      </div>
+      <button type="button" class="btn-secondary-apple" onclick="goWizardStep(2)">← Cambiar Producto</button>
+    </div>
+
+    <form id="ctWizardLaunchForm" method="GET" action="/crosstrade/workspace" class="ct-step3-form">
+      <input type="hidden" name="product" id="inpProduct" value="market">
+      <input type="hidden" name="objective" id="inpObjective" value="captar_compradores">
+      <input type="hidden" name="client_name" id="inpClientName" value="">
+
+      <!-- Dynamic Objectives -->
+      <div class="ct-s3-block">
+        <label class="ct-s3-label">1. ¿Cuál es el objetivo principal del cliente hoy?</label>
+        <div id="ctObjectivesGrid" class="ct-objectives-grid"></div>
+      </div>
+
+      <!-- Parameters Grid -->
+      <div class="ct-s3-block">
+        <label class="ct-s3-label">2. Rubro, Producto / SACH y Corredor</label>
+        <div class="ct-s3-fields-grid">
+          <div class="form-group">
+            <label for="wizCategory">Rubro / Categoría principal</label>
+            <select id="wizCategory" name="category" class="select-field">
+              <option value="TODAS">Todos los rubros de este producto</option>
+              {% for cat in categories_catalog %}
+                <option value="{{ cat.name }}" data-vertical="{{ cat.vertical }}">
+                  {{ cat.name }} ({{ cat.companies_count }} emp · {{ cat.fob_str }})
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="wizProductQuery">Producto, Marca o Código SACH (opcional)</label>
+            <input type="text" id="wizProductQuery" name="q" class="input-field" placeholder="Ej. Aceite de oliva, Ledesma, 150790...">
+          </div>
+
+          <div class="form-group">
+            <label for="wizFuente">Sentido de Operación</label>
+            <select id="wizFuente" name="fuente" class="select-field">
+              <option value="TODAS">Ambos sentidos (Arg ↔ Chile)</option>
+              <option value="IMPO">🇦🇷 → 🇨🇱 Argentina hacia Chile</option>
+              <option value="EXPO">🇨🇱 → 🇦🇷 Chile hacia Argentina</option>
+            </select>
+          </div>
+
+          <div class="form-group" id="wizEquipmentGroup">
+            <label for="wizEquipment">Tipo de Equipo / Carga</label>
+            <select id="wizEquipment" name="equipment" class="select-field">
+              <option value="TODOS">Todos los equipos</option>
+              <option value="SECO">Carga Seca / General</option>
+              <option value="FRIO">Cadena de Frío / Frigorizada</option>
+              <option value="IMO">Carga Peligrosa (IMO / Químicos)</option>
+            </select>
+          </div>
+
+          <div class="form-group" id="wizTargetPriceGroup">
+            <label for="wizTargetPrice" id="wizTargetPriceLabel">Precio / Tarifa de referencia del cliente (opcional)</label>
+            <input type="number" step="any" min="0" id="wizTargetPrice" name="target_price" class="input-field" placeholder="Ej. 1.85 (USD/kg) o 2400 (USD/cam)">
+          </div>
+
+          <div class="form-group">
+            <label for="wizClientLabel">Nombre de la empresa en reunión (opcional)</label>
+            <input type="text" id="wizClientLabel" class="input-field" placeholder="Ej. Molinos Río de la Plata" oninput="document.getElementById('inpClientName').value = this.value">
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary & Launch CTA -->
+      <div class="ct-launch-bar">
+        <div class="ct-launch-summary">
+          <div class="ct-launch-kicker">WORKSPACE LISTO PARA ABRIR</div>
+          <div id="ctLaunchSummaryText" class="ct-launch-desc">CrossTrade Market · Todos los rubros · Ambos sentidos</div>
+        </div>
+        <button type="submit" class="btn-primary ct-btn-launch" id="ctLaunchSubmitBtn">
+          Abrir Workspace CrossTrade →
+        </button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const WIZ_STATE = {
+    step: 1,
+    product: 'market',
+    objective: 'captar_compradores',
+    selectedEntity: null,
+  };
+
+  const PRODUCT_CONFIG = {
+    market: {
+      name: 'CrossTrade Market',
+      heading: 'Paso 3 · Parámetros de Mercado, Precios y Compradores',
+      subheading: 'Elegí el objetivo comercial para encontrar compradores reales y comparar precios FOB/kg y marcas.',
+      priceLabel: 'Tu precio actual de venta (USD/kg FOB · opcional)',
+      pricePlaceholder: 'Ej. 1.45 USD/kg',
+      showEquipment: false,
+      objectives: [
+        { id: 'captar_compradores', icon: '🎯', title: 'Captar Compradores en Destino', desc: 'Listar importadores y distribuidores activos en este rubro con Web y Google Maps.' },
+        { id: 'espiar_precios', icon: '📊', title: 'Espiar Precios y Marcas (USD/kg)', desc: 'Comparar bandas mín/mediana/máx FOB y CIF por kilo y marcas líderes.' },
+        { id: 'condiciones_pago', icon: '💳', title: 'Analizar Plazos de Pago y Fletes', desc: 'Detectar quién paga anticipado vs. cobranza a 1 año y cuánto cuesta la logística.' },
+      ],
+    },
+    supply: {
+      name: 'CrossTrade Supply',
+      heading: 'Paso 3 · Parámetros de Compras Industriales y Costos',
+      subheading: 'Elegí qué insumos industriales o posiciones SACH auditar para bajar costos CIF por tonelada.',
+      priceLabel: 'Precio actual que pagás por tu insumo (USD/tn · opcional)',
+      pricePlaceholder: 'Ej. 1250 USD/tn',
+      showEquipment: true,
+      objectives: [
+        { id: 'bajar_costos', icon: '💰', title: 'Benchmark de Costos (USD/tn CIF)', desc: 'Detectar si otras fábricas están importando el mismo insumo a menor precio.' },
+        { id: 'auditar_aladi', icon: '🛃', title: 'Auditar Aranceles y ALADI 0%', desc: 'Ver qué operaciones entran con acuerdo ALADI (0% arancel) y marcas proveedoras.' },
+        { id: 'logistica_especial', icon: '☣️', title: 'Transportistas IMO / Frío / Granel', desc: 'Identificar operadores logísticos habilitados que ya mueven este tipo de carga.' },
+      ],
+    },
+    freight: {
+      name: 'CrossTrade Freight',
+      heading: 'Paso 3 · Parámetros de Flota, Corredor y Tarifas',
+      subheading: 'Definí la flota del operador logístico y el sentido de tráfico para encontrar dadores de carga FTL.',
+      priceLabel: 'Tarifa propia de referencia (USD/camión · opcional)',
+      pricePlaceholder: 'Ej. 2400 USD/camión',
+      showEquipment: true,
+      objectives: [
+        { id: 'dadores_ftl', icon: '🚛', title: 'Captar Dadores de Carga FTL', desc: 'Ver empresas de camión completo, quién paga el flete y qué transportistas usan hoy.' },
+        { id: 'retornos_backhaul', icon: '🔄', title: 'Conseguir Cargas de Retorno', desc: 'Enfocar en retornos Chile → Argentina para eliminar viajes de vuelta vacíos.' },
+        { id: 'cargas_especiales', icon: '❄️', title: 'Flota Especializada (Frío / IMO)', desc: 'Filtrar operaciones refrigeradas o peligrosas de mayor margen por camión.' },
+      ],
+    },
+  };
+
+  let lookupTimer = null;
+  const searchInput = document.getElementById('ctLiveSearchInput');
+  const clearBtn = document.getElementById('ctSearchClearBtn');
+  const resultsEl = document.getElementById('ctLookupResults');
+  const statusEl = document.getElementById('ctLookupStatus');
+  const radioCard = document.getElementById('ctRadioCard');
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim();
+      clearBtn.classList.toggle('hidden', q.length === 0);
+      clearTimeout(lookupTimer);
+      if (q.length < 2) {
+        resultsEl.innerHTML = '';
+        statusEl.classList.add('hidden');
+        return;
+      }
+      lookupTimer = setTimeout(() => fetchLiveLookup(q), 180);
+    });
+  }
+
+  function runQuickLookup(term) {
+    searchInput.value = term;
+    clearBtn.classList.remove('hidden');
+    fetchLiveLookup(term);
+  }
+
+  function clearEntitySearch() {
+    searchInput.value = '';
+    clearBtn.classList.add('hidden');
+    resultsEl.innerHTML = '';
+    statusEl.classList.add('hidden');
+    radioCard.classList.add('hidden');
+    WIZ_STATE.selectedEntity = null;
+  }
+
+  async function fetchLiveLookup(q) {
+    statusEl.textContent = 'Buscando en base aduanera...';
+    statusEl.classList.remove('hidden');
+    try {
+      const res = await fetch(`/api/v1/crosstrade/lookup?q=${encodeURIComponent(q)}&limit=12`);
+      const data = await res.json();
+      const items = data.results || [];
+      if (!items.length) {
+        statusEl.innerHTML = `No encontramos "<strong>${escapeHtml(q)}</strong>" en la base actual. Podés avanzar igual en modo exploración manual.`;
+        resultsEl.innerHTML = '';
+        return;
+      }
+      statusEl.textContent = `${items.length} coincidencia(s) encontradas — hacé click para ver la Radiografía Instantánea:`;
+      resultsEl.innerHTML = items.map((item, i) => {
+        const badgeMap = {
+          COMPANY: { cls: 'ct-pill-teal', txt: `🏢 ${item.role_label}` },
+          BRAND: { cls: 'ct-pill-amber', txt: '🏷️ Marca Comercial' },
+          CARRIER: { cls: 'ct-pill-blue', txt: '🚛 Transportista' },
+        };
+        const b = badgeMap[item.kind] || badgeMap.COMPANY;
+        return `
+          <button type="button" class="ct-lookup-item" onclick='selectEntityResult(${JSON.stringify(item).replace(/'/g, "&#39;")})'>
+            <div class="ct-li-top">
+              <span class="${b.cls}">${b.txt}</span>
+              <span class="ct-li-fob">${escapeHtml(item.fob_str)}</span>
+            </div>
+            <div class="ct-li-title">${escapeHtml(item.title)}</div>
+            <div class="ct-li-sub">${escapeHtml(item.subtitle)}</div>
+          </button>
+        `;
+      }).join('');
+    } catch (err) {
+      statusEl.textContent = 'Error consultando el buscador en vivo.';
+    }
+  }
+
+  function selectEntityResult(item) {
+    WIZ_STATE.selectedEntity = item;
+    document.getElementById('radioTitle').textContent = item.title;
+    document.getElementById('radioSubtitle').textContent = item.subtitle;
+    document.getElementById('radioKindBadge').textContent = item.role_label || item.kind;
+    document.getElementById('radioCatBadge').textContent = item.primary_category || 'General';
+
+    const recMap = { market: 'CrossTrade Market', supply: 'CrossTrade Supply', freight: 'CrossTrade Freight' };
+    document.getElementById('radioRecBadge').textContent = `★ Recomendado: ${recMap[item.recommended_product] || 'CrossTrade Market'}`;
+
+    document.getElementById('radioFob').textContent = item.kind === 'CARRIER' ? item.freight_str : `${item.fob_str} FOB`;
+    document.getElementById('radioShipments').textContent = `${item.shipments} despachos · Últ. ${item.last_date}`;
+    document.getElementById('radioTons').textContent = item.kind === 'CARRIER' ? `${item.trucks} camiones` : `${item.tons_str} tn`;
+    document.getElementById('radioRoute').textContent = `${item.primary_origin} → ${item.primary_dest}`;
+
+    if (item.fob_per_kg > 0) {
+      document.getElementById('radioUnitPrice').textContent = `U$S ${item.fob_per_kg.toFixed(2)} / kg`;
+      document.getElementById('radioUnitTon').textContent = `U$S ${Number(item.fob_per_ton).toLocaleString('es-AR')} / tn FOB`;
+    } else {
+      document.getElementById('radioUnitPrice').textContent = item.kind === 'CARRIER' ? `${item.equipment_type || 'SECO'}` : 'Por despacho';
+      document.getElementById('radioUnitTon').textContent = item.kind === 'CARRIER' ? 'Flota predominante' : 'Ver detalle en workspace';
+    }
+
+    document.getElementById('radioPayment').textContent = item.primary_payment || 'No declarado';
+    document.getElementById('radioAladi').textContent = item.aladi_pct > 0 ? `${item.aladi_pct}% operaciones con ALADI` : `Carga: ${item.primary_cargo}`;
+
+    const prods = item.top_products || [];
+    document.getElementById('radioProducts').innerHTML = prods.length
+      ? prods.map(p => `<span class="ct-mini-tag">${escapeHtml(p)}</span>`).join('')
+      : '<span class="ct-mini-tag">Rubro general</span>';
+
+    const bsTags = [
+      ...(item.top_brands || []).map(b => `<span class="ct-mini-tag ct-mini-amber">🏷️ ${escapeHtml(b)}</span>`),
+      ...(item.top_sachs || []).map(s => `<span class="ct-mini-tag ct-mini-blue">SACH ${escapeHtml(s)}</span>`),
+    ];
+    document.getElementById('radioBrandsSach').innerHTML = bsTags.length
+      ? bsTags.join('')
+      : '<span class="ct-mini-tag">Sin SACH/Marca fija</span>';
+
+    document.getElementById('radioPeers').innerHTML = item.kind === 'CARRIER'
+      ? `Detectamos <strong>${item.peers_in_category} dadores de carga FTL</strong> activos en la base para prospección inmediata.`
+      : `Detectamos <strong>${item.peers_in_category} empresas competidoras / compradoras</strong> activas en <strong>${escapeHtml(item.primary_category)}</strong>.`;
+
+    radioCard.classList.remove('hidden');
+    radioCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function continueWithRadiography() {
+    const item = WIZ_STATE.selectedEntity;
+    if (item) {
+      document.querySelectorAll('.ct-prod-rec-badge').forEach(b => b.classList.add('hidden'));
+      const rec = item.recommended_product || 'market';
+      const recBadge = document.getElementById(`recBadge-${rec}`);
+      if (recBadge) recBadge.classList.remove('hidden');
+
+      selectProduct(rec);
+
+      // Pre-fill Step 3 fields cleanly
+      const catSel = document.getElementById('wizCategory');
+      if (catSel && item.primary_category) {
+        for (const opt of catSel.options) {
+          if (opt.value === item.primary_category) {
+            catSel.value = item.primary_category;
+            break;
+          }
+        }
+      }
+      const clientLbl = document.getElementById('wizClientLabel');
+      if (clientLbl) {
+        clientLbl.value = item.title;
+        document.getElementById('inpClientName').value = item.title;
+      }
+      const prodQ = document.getElementById('wizProductQuery');
+      if (prodQ) {
+        prodQ.value = '';
+      }
+      if (item.kind === 'CARRIER' && item.equipment_type) {
+        const eqSel = document.getElementById('wizEquipment');
+        if (eqSel) eqSel.value = item.equipment_type;
+      }
+    }
+    goWizardStep(2);
+  }
+
+  function skipEntityToManual() {
+    WIZ_STATE.selectedEntity = null;
+    document.querySelectorAll('.ct-prod-rec-badge').forEach(b => b.classList.add('hidden'));
+    goWizardStep(2);
+  }
+
+  function selectProduct(prodKey) {
+    WIZ_STATE.product = prodKey;
+    document.getElementById('inpProduct').value = prodKey;
+
+    document.querySelectorAll('.ct-prod-card').forEach(c => c.classList.remove('selected'));
+    const card = document.getElementById(`prodCard-${prodKey}`);
+    if (card) card.classList.add('selected');
+
+    const cfg = PRODUCT_CONFIG[prodKey] || PRODUCT_CONFIG.market;
+    document.getElementById('step3Heading').textContent = cfg.heading;
+    document.getElementById('step3Subheading').textContent = cfg.subheading;
+    document.getElementById('wizTargetPriceLabel').textContent = cfg.priceLabel;
+    document.getElementById('wizTargetPrice').placeholder = cfg.pricePlaceholder;
+    document.getElementById('wizEquipmentGroup').style.display = cfg.showEquipment ? '' : 'none';
+    document.getElementById('ctLaunchSubmitBtn').textContent = `Abrir ${cfg.name} →`;
+
+    const grid = document.getElementById('ctObjectivesGrid');
+    WIZ_STATE.objective = cfg.objectives[0].id;
+    document.getElementById('inpObjective').value = WIZ_STATE.objective;
+    grid.innerHTML = cfg.objectives.map((o, idx) => `
+      <button type="button" class="ct-obj-card ${idx === 0 ? 'selected' : ''}" data-obj="${o.id}" onclick="selectObjective('${o.id}', this)">
+        <div class="ct-obj-icon">${o.icon}</div>
+        <div class="ct-obj-title">${o.title}</div>
+        <div class="ct-obj-desc">${o.desc}</div>
+      </button>
+    `).join('');
+
+    updateLaunchSummary();
+  }
+
+  function selectObjective(objId, btn) {
+    WIZ_STATE.objective = objId;
+    document.getElementById('inpObjective').value = objId;
+    document.querySelectorAll('.ct-obj-card').forEach(c => c.classList.remove('selected'));
+    if (btn) btn.classList.add('selected');
+
+    if (objId === 'retornos_backhaul') {
+      document.getElementById('wizFuente').value = 'EXPO';
+    } else if (objId === 'cargas_especiales') {
+      document.getElementById('wizEquipment').value = 'FRIO';
+    }
+    updateLaunchSummary();
+  }
+
+  function goWizardStep(n) {
+    WIZ_STATE.step = n;
+    [1, 2, 3].forEach(i => {
+      const panel = document.getElementById(`wizStep${i}`);
+      const ind = document.getElementById(`stepInd${i}`);
+      if (panel) panel.classList.toggle('active', i === n);
+      if (ind) {
+        ind.classList.toggle('active', i === n);
+        ind.classList.toggle('done', i < n);
+      }
+    });
+    updateLaunchSummary();
+    window.scrollTo(0, 0);
+  }
+
+  function updateLaunchSummary() {
+    const cfg = PRODUCT_CONFIG[WIZ_STATE.product] || PRODUCT_CONFIG.market;
+    const cat = document.getElementById('wizCategory')?.value || 'TODAS';
+    const q = document.getElementById('wizProductQuery')?.value?.trim() || '';
+    const fuente = document.getElementById('wizFuente')?.value || 'TODAS';
+    const fuenteTxt = fuente === 'IMPO' ? 'Arg → Chile' : (fuente === 'EXPO' ? 'Chile → Arg' : 'Arg ↔ Chile');
+    const parts = [cfg.name, cat === 'TODAS' ? 'Todos los rubros' : cat, fuenteTxt];
+    if (q) parts.push(`Filtro: "${q}"`);
+    const el = document.getElementById('ctLaunchSummaryText');
+    if (el) el.textContent = parts.join(' · ');
+  }
+
+  ['wizCategory', 'wizProductQuery', 'wizFuente', 'wizEquipment'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', updateLaunchSummary);
+    if (el && el.tagName === 'INPUT') el.addEventListener('input', updateLaunchSummary);
+  });
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, s => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[s]));
+  }
+
+  // Initialize default selection
+  selectProduct('market');
+</script>
+{% endblock %}

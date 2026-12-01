@@ -71,6 +71,23 @@ def init_db_tables():
         ("softtrade_shipments", "incoterm", "VARCHAR(30)"),
         ("softtrade_shipments", "equipment_type", "VARCHAR(30) DEFAULT 'SECO'"),
         ("softtrade_shipments", "stowage_type", "VARCHAR(100)"),
+        ("softtrade_shipments", "is_ftl", "BOOLEAN DEFAULT TRUE"),
+        ("softtrade_shipments", "transport_mode", "VARCHAR(60) DEFAULT 'CARRETERO-TERRESTRE'"),
+        ("softtrade_shipments", "origin_country", "VARCHAR(80)"),
+        ("softtrade_shipments", "destination_country", "VARCHAR(80)"),
+        ("softtrade_shipments", "brand_name", "VARCHAR(160)"),
+        ("softtrade_shipments", "variety_desc", "VARCHAR(255)"),
+        ("softtrade_shipments", "fob_unit_usd", "FLOAT DEFAULT 0.0"),
+        ("softtrade_shipments", "cif_unit_usd", "FLOAT DEFAULT 0.0"),
+        ("softtrade_shipments", "commercial_qty", "FLOAT DEFAULT 0.0"),
+        ("softtrade_shipments", "commercial_unit", "VARCHAR(60)"),
+        ("softtrade_shipments", "insurance_usd", "FLOAT DEFAULT 0.0"),
+        ("softtrade_shipments", "advalorem_usd", "FLOAT DEFAULT 0.0"),
+        ("softtrade_shipments", "advalorem_pct", "FLOAT DEFAULT 0.0"),
+        ("softtrade_shipments", "aladi_agreement", "VARCHAR(60)"),
+        ("softtrade_shipments", "payment_terms", "VARCHAR(120)"),
+        ("softtrade_shipments", "cargo_type", "VARCHAR(60)"),
+        ("softtrade_shipments", "agent_name", "VARCHAR(255)"),
     ]
     for tbl, col, col_type in migrations:
         try:
