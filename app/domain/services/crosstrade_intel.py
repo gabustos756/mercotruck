@@ -75,7 +75,9 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
         cif = float(s.cif_usd or 0.0) or (fob + float(s.freight_usd or 0.0))
         kg = float(s.gross_weight_kg or 0.0)
         flete = float(s.freight_usd or 0.0)
-        trucks = max(1, int(s.trucks_count or 1)) if getattr(s, "is_ftl", True) else 0
+        raw_ftl = getattr(s, "is_ftl", None)
+        is_ftl = True if raw_ftl is None else bool(raw_ftl)
+        trucks = max(1, int(s.trucks_count or 1)) if is_ftl else 0
         brand = (getattr(s, "brand_name", None) or "").strip().upper()
         sach = (s.customs_sach_code or "").strip()
         prod = (s.product_clean or cat).strip().upper()
@@ -273,12 +275,12 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
             "last_date": pa["last_date"].strftime("%d/%m/%Y") if pa["last_date"] else "—",
             "peers_in_category": max(0, cat_peers - 1),
             "_search": " ".join([
-                pa["name"].lower(),
-                pa["trade_name"].lower(),
-                pa["tax_id"].lower(),
-                top_cat.lower(),
-                " ".join(x[0].lower() for x in pa["brands"].most_common(5)),
-                " ".join(x[0].lower() for x in pa["sachs"].most_common(3)),
+                (pa["name"] or "").lower(),
+                (pa["trade_name"] or "").lower(),
+                (pa["tax_id"] or "").lower(),
+                (top_cat or "").lower(),
+                " ".join((x[0] or "").lower() for x in pa["brands"].most_common(5)),
+                " ".join((x[0] or "").lower() for x in pa["sachs"].most_common(3)),
             ]),
         }
         prospect_cards[str(pid)] = card

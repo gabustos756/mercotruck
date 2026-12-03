@@ -339,3 +339,126 @@ async def test_crosstrade_wizard_and_live_lookup():
         c_data = lk_carrier.json()
         assert c_data["count"] >= 1
         assert any(r["recommended_product"] == "freight" for r in c_data["results"])
+
+
+@pytest.mark.anyio
+async def test_multitenant_clients_console_and_self_service():
+    from sqlalchemy import delete, select
+    from app.etl.pipeline import init_db_tables
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.company import Company
+    from app.domain.models.user import User
+
+    init_db_tables()
+
+    transport = ASGITransport(app=app)
+    created_company_id = None
+    test_email = "admin_aceitera_qa@testclient.com"
+
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            # 1. Superadmin login lands on /admin/clientes and navbar has NO hardcoded Mercotruck/Tarifario links
+            sa_login = await ac.post(
+                "/login",
+                data={"email": "admin@crosstrade.com", "password": "ggsolutions123"},
+                follow_redirects=False,
+            )
+            assert sa_login.status_code == 303
+            assert sa_login.headers.get("location") == "/admin/clientes"
+            ac.cookies.set(COOKIE_AUTH_NAME, sa_login.cookies[COOKIE_AUTH_NAME])
+
+            clients_res = await ac.get("/admin/clientes")
+            assert clients_res.status_code == 200
+            assert "Clientes &amp; Módulos Contratados" in clients_res.text
+            assert "Mercotruck" in clients_res.text
+            assert "Cliente Mercotruck" not in clients_res.text
+            assert 'href="/tarifas/"' not in clients_res.text
+
+            # 2. Superadmin opens Mercotruck client detail -> sees Tarifario Propio, NOT Productos & Precios
+            merco_det = await ac.get("/admin/clientes/1")
+            assert merco_det.status_code == 200
+            assert "Tarifario Propio" in merco_det.text
+            assert "Productos &amp; Precios" not in merco_det.text
+
+            # 3. Superadmin creates a new Market-only client + initial Admin user
+            create_res = await ac.post(
+                "/admin/clientes/create",
+                data={
+                    "name": "Aceitera QA Test S.A.",
+                    "cuit_rut": "30-77889900-1",
+                    "country": "Argentina",
+                    "plan_tier": "PRO",
+                    "modules": ["market"],
+                    "admin_full_name": "Laura Aceitera",
+                    "admin_email": test_email,
+                    "admin_password": "ClientPass2026!",
+                },
+                follow_redirects=False,
+            )
+            assert create_res.status_code == 303
+            loc = create_res.headers.get("location", "")
+            assert "/admin/clientes/" in loc
+            created_company_id = int(loc.split("/admin/clientes/")[1].split("?")[0])
+
+            # New Market client shows Productos & Precios tab and NOT Tarifario Propio
+            new_det = await ac.get(f"/admin/clientes/{created_company_id}")
+            assert new_det.status_code == 200
+            assert "Productos &amp; Precios" in new_det.text
+            assert "Tarifario Propio" not in new_det.text
+
+            # 4. Log in as the new Market client Admin -> lands on /crosstrade/workspace?product=market
+            c_login = await ac.post(
+                "/login",
+                data={"email": test_email, "password": "ClientPass2026!"},
+                follow_redirects=False,
+            )
+            assert c_login.status_code == 303
+            assert c_login.headers.get("location") == "/crosstrade/workspace?product=market"
+            ac.cookies.set(COOKIE_AUTH_NAME, c_login.cookies[COOKIE_AUTH_NAME])
+
+            c_mkt = await ac.get("/crosstrade/workspace?product=market")
+            assert c_mkt.status_code == 200
+            assert "Aceitera QA Test S.A." in c_mkt.text
+            assert "/mi-empresa" in c_mkt.text
+            assert "Reconfigurar Radar" not in c_mkt.text
+
+            # Client cannot access uncontracted modules (supply/freight), wizard, Superadmin console, or Mercotruck (#1)
+            assert (await ac.get("/crosstrade/workspace?product=supply", follow_redirects=False)).status_code == 303
+            assert (await ac.get("/radar/setup", follow_redirects=False)).status_code == 303
+            assert (await ac.get("/admin/clientes", follow_redirects=False)).status_code == 403
+            assert (await ac.get("/admin/clientes/1", follow_redirects=False)).status_code == 403
+
+            # Client Admin CAN access their own /mi-empresa and add a product
+            mi_emp = await ac.get("/mi-empresa?tab=productos")
+            assert mi_emp.status_code == 200
+            assert "Productos, Insumos &amp; Precios de Referencia" in mi_emp.text
+            add_prod = await ac.post(
+                f"/admin/clientes/{created_company_id}/products/add",
+                data={
+                    "module_key": "market",
+                    "name": "Aceite de Girasol QA",
+                    "sach_code": "151219",
+                    "target_unit_price_usd": "1.35",
+                    "price_unit": "USD/kg",
+                    "return_to": "/mi-empresa",
+                },
+                follow_redirects=False,
+            )
+            assert add_prod.status_code == 303
+
+            # 5. Matías (Mercotruck Admin) CAN access his own /mi-empresa, gets 403 on /admin/clientes and other clients
+            m_login = await ac.post(
+                "/login",
+                data={"email": "mpalomino@mercotruck.com", "password": "Mercotruck2026!"},
+                follow_redirects=False,
+            )
+            ac.cookies.set(COOKIE_AUTH_NAME, m_login.cookies[COOKIE_AUTH_NAME])
+            assert (await ac.get("/mi-empresa")).status_code == 200
+            assert (await ac.get("/admin/clientes", follow_redirects=False)).status_code == 403
+            assert (await ac.get(f"/admin/clientes/{created_company_id}", follow_redirects=False)).status_code == 403
+    finally:
+        if created_company_id:
+            async with AsyncSessionLocal() as db:
+                await db.execute(delete(User).where(User.email == test_email))
+                await db.execute(delete(Company).where(Company.id == created_company_id))
+                await db.commit()

@@ -3,6 +3,7 @@ from fastapi import Request, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
@@ -39,7 +40,11 @@ async def get_current_user_optional(
     
     user_id = payload.get("sub")
     try:
-        query = select(User).where(User.id == int(user_id), User.is_active == True)
+        query = (
+            select(User)
+            .options(selectinload(User.company))
+            .where(User.id == int(user_id), User.is_active == True)
+        )
         res = await db.execute(query)
         return res.scalar_one_or_none()
     except Exception:
@@ -108,28 +113,95 @@ async def get_current_superadmin_web(
     return current_user
 
 
+def _user_role_str(user: Optional[User]) -> str:
+    if not user:
+        return ""
+    return str(user.role.value if hasattr(user.role, "value") else user.role).upper()
+
+
+def is_superadmin(user: Optional[User]) -> bool:
+    return _user_role_str(user) == "SUPERADMIN"
+
+
+def is_internal_platform_user(user: Optional[User]) -> bool:
+    """True para SUPERADMIN o equipo comercial interno de CrossTrade (company_type == INTERNAL_PLATFORM)."""
+    if not user:
+        return False
+    if is_superadmin(user):
+        return True
+    comp = getattr(user, "company", None)
+    if comp is not None and getattr(comp, "company_type", None) == "INTERNAL_PLATFORM":
+        return True
+    return getattr(user, "company_id", None) == 2
+
+
 def can_access_crosstrade_verticals(user: Optional[User]) -> bool:
     """
-    Control estricto de visibilidad Multi-Vertical (CrossTrade):
-      - SUPERADMIN: acceso total (ve todo).
-      - Asesor Comercial / Equipo CrossTrade (company_id == 2): acceso a las 3 verticales para demos y ventas.
-      - Clientes individuales (ej. Mercotruck, company_id == 1): ven SOLO su producto contratado.
+    Control estricto de acceso al Wizard multi-módulo / modo demo comercial:
+      - SUPERADMIN: acceso total.
+      - Equipo CrossTrade interno (INTERNAL_PLATFORM): acceso a todos los módulos para prospección y demos.
+      - Clientes individuales (CLIENT): acceden únicamente a sus módulos contratados vía can_access_module().
     """
     if not user:
         return False
-    role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
-    if str(role_val).upper() == "SUPERADMIN":
+    if is_superadmin(user):
         return True
-    if getattr(user, "company_id", None) == 2 and str(role_val).upper() in ("COMMERCIAL", "ADMIN", "SUPERADMIN"):
+    if is_internal_platform_user(user) and _user_role_str(user) in ("COMMERCIAL", "ADMIN", "SUPERADMIN"):
         return True
     return False
 
 
-def is_mercotruck_private_scope(user: Optional[User]) -> bool:
-    """Indica si el usuario pertenece al entorno privado de Mercotruck (company_id == 1)."""
+def can_access_module(user: Optional[User], module_key: str) -> bool:
+    """Verifica si el usuario puede abrir un módulo específico (market / supply / freight / etc.)."""
     if not user:
         return False
-    role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
-    if str(role_val).upper() == "SUPERADMIN":
+    if can_access_crosstrade_verticals(user):
+        return True
+    comp = getattr(user, "company", None)
+    if comp is not None:
+        return comp.has_module(module_key)
+    return False
+
+
+def can_manage_company(user: Optional[User], company_id: int) -> bool:
+    """SUPERADMIN puede gestionar cualquier cliente; un ADMIN de cliente solo su propia empresa."""
+    if not user:
+        return False
+    if is_superadmin(user):
+        return True
+    return _user_role_str(user) == "ADMIN" and getattr(user, "company_id", None) == company_id
+
+
+def is_legacy_freight_client(user: Optional[User]) -> bool:
+    """Indica si el cliente utiliza el motor Freight histórico con tarifario activo (ej. Mercotruck)."""
+    if not user:
+        return False
+    comp = getattr(user, "company", None)
+    if comp is not None:
+        return bool((comp.rules or {}).get("freight", {}).get("use_legacy_freight_engine", False))
+    return getattr(user, "company_id", None) == 1 and not is_superadmin(user)
+
+
+def get_user_landing_url(user: Optional[User]) -> str:
+    """Determina la pantalla de aterrizaje natural según rol, tipo de tenant y módulos contratados."""
+    if not user:
+        return "/login"
+    if is_superadmin(user):
+        return "/admin/clientes"
+    if is_internal_platform_user(user):
+        return "/radar/setup"
+    if is_legacy_freight_client(user):
+        return "/dashboard"
+    comp = getattr(user, "company", None)
+    mods = comp.enabled_modules if comp is not None else ["market"]
+    first_mod = mods[0] if mods else "market"
+    return f"/crosstrade/workspace?product={first_mod}"
+
+
+def is_mercotruck_private_scope(user: Optional[User]) -> bool:
+    """Indica si el usuario pertenece al entorno privado de Mercotruck (company_id == 1) o es SUPERADMIN."""
+    if not user:
+        return False
+    if is_superadmin(user):
         return True
     return getattr(user, "company_id", 1) == 1

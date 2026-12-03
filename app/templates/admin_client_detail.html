@@ -1,0 +1,393 @@
+{% extends "base.html" %}
+
+{% block title %}{{ company.name }} — Gestión de Cliente CrossTrade{% endblock %}
+
+{% block content %}
+<div class="ct-adm-shell">
+  <!-- Context Bar -->
+  <div class="ct-ws-topbar">
+    <div class="ct-ws-topbar-left">
+      {% if is_superadmin_mode and not is_self_service %}
+        <a href="/admin/clientes" class="ct-back-wiz">← Todos los Clientes</a>
+        <span class="ct-ws-sep">/</span>
+      {% endif %}
+      {% if company.logo_url %}
+        <img src="{{ company.logo_url }}" alt="{{ company.name }}" style="height: 20px; width: auto; border-radius: 4px;">
+      {% endif %}
+      <strong style="font-size: 0.95rem;">{{ company.name }}</strong>
+      {% for mm in modules_meta %}
+        <span class="ct-mod-chip ct-mod-{{ mm.key }}">{{ mm.icon }} {{ mm.short_name }}</span>
+      {% endfor %}
+    </div>
+    <div style="display: flex; gap: 0.5rem; align-items: center;">
+      <a href="{{ preview_url }}" class="btn-primary" style="padding: 0.45rem 0.95rem; font-size: 0.8rem; text-decoration: none;">
+        👁️ Abrir Radar de {{ company.name }} →
+      </a>
+    </div>
+  </div>
+
+  {% if msg %}
+    <div class="ct-toast-ok">✅ {{ msg }}</div>
+  {% endif %}
+  {% if err %}
+    <div class="ct-toast-err">⚠️ {{ err }}</div>
+  {% endif %}
+
+  <!-- Tenant Management Tabs (only shows tabs that apply to the client's contracted modules!) -->
+  <nav class="ct-adm-tabs" aria-label="Secciones de gestión de la empresa">
+    <a href="{{ return_url }}?tab=reglas" class="ct-adm-tab {% if active_tab == 'reglas' %}active{% endif %}">⚙️ Módulos &amp; Reglas</a>
+    <a href="{{ return_url }}?tab=cartera" class="ct-adm-tab {% if active_tab == 'cartera' %}active{% endif %}">🛡️ Mis Clientes / Cartera ({{ portfolio|length }})</a>
+    {% if caps.tariffs %}
+      <a href="{{ return_url }}?tab=tarifas" class="ct-adm-tab {% if active_tab == 'tarifas' %}active{% endif %}">🏷️ Tarifario Propio ({{ tariffs|length }})</a>
+    {% endif %}
+    {% if caps.products_catalog %}
+      <a href="{{ return_url }}?tab=productos" class="ct-adm-tab {% if active_tab == 'productos' %}active{% endif %}">📦 Productos &amp; Precios ({{ products|length }})</a>
+    {% endif %}
+    <a href="{{ return_url }}?tab=usuarios" class="ct-adm-tab {% if active_tab == 'usuarios' %}active{% endif %}">👥 Usuarios ({{ users|length }})</a>
+    <a href="/pipeline-crm" class="ct-adm-tab">📋 CRM Propio ({{ crm_count }}) ↗</a>
+  </nav>
+
+  <!-- TAB 1: MÓDULOS & REGLAS -->
+  {% if active_tab == 'reglas' %}
+  <section class="ct-adm-panel">
+    <h2>Configuración de la Empresa &amp; Reglas de Negocio</h2>
+    <p class="ct-adm-panel-sub">Cada cliente opera únicamente sobre sus módulos contratados con sus propias reglas de cálculo y alcance.</p>
+
+    <form method="POST" action="{{ base_action_url }}/settings" class="ct-adm-form">
+      <input type="hidden" name="return_to" value="{{ return_url }}">
+
+      <div class="ct-adm-grid-3">
+        <div class="form-group">
+          <label>Nombre comercial</label>
+          <input type="text" name="name" value="{{ company.name }}" class="input-field" required>
+        </div>
+        <div class="form-group">
+          <label>CUIT / RUT</label>
+          <input type="text" name="cuit_rut" value="{{ company.cuit_rut or '' }}" class="input-field">
+        </div>
+        <div class="form-group">
+          <label>Email de contacto</label>
+          <input type="email" name="contact_email" value="{{ company.contact_email or '' }}" class="input-field">
+        </div>
+      </div>
+
+      <div class="ct-adm-grid-3">
+        <div class="form-group">
+          <label>URL de Logo del Cliente (pill discreta)</label>
+          <input type="text" name="logo_url" value="{{ company.logo_url or '' }}" class="input-field" placeholder="/static/images/logo_cliente.png">
+        </div>
+        {% if is_superadmin_mode %}
+        <div class="form-group">
+          <label>Plan</label>
+          <select name="plan_tier" class="select-field">
+            {% set pt = company.plan_tier.value if company.plan_tier.value is defined else company.plan_tier|string %}
+            {% for opt in ['TRIAL', 'STARTER', 'PRO', 'ENTERPRISE'] %}
+              <option value="{{ opt }}" {% if pt == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Estado de suscripción</label>
+          <select name="subscription_status" class="select-field">
+            {% set st = company.subscription_status.value if company.subscription_status.value is defined else company.subscription_status|string %}
+            {% for opt in ['TRIAL', 'ACTIVE', 'PAUSED', 'CANCELLED'] %}
+              <option value="{{ opt }}" {% if st == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if is_superadmin_mode %}
+      <div class="ct-adm-box">
+        <h3>Módulos Habilitados para este Cliente (solo Superadmin)</h3>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem;">
+          {% for m in all_modules %}
+          <label class="ct-mod-check">
+            <input type="checkbox" name="modules" value="{{ m.key }}" {% if m.key in enabled_modules %}checked{% endif %}>
+            <span><strong>{{ m.icon }} {{ m.name }}</strong><small>{{ m.audience }}</small></span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if 'freight' in enabled_modules %}
+      {% set fr = rules.get('freight', {}) %}
+      <div class="ct-adm-box">
+        <h3>🚛 Reglas del Módulo Freight (Logística)</h3>
+        <div class="ct-adm-grid-3">
+          <div class="form-group">
+            <label>Capacidad máxima FTL (kg brutos)</label>
+            <input type="number" name="truck_capacity_kg" value="{{ fr.get('truck_capacity_kg', 28500) }}" class="input-field">
+          </div>
+          <label class="ct-check-inline">
+            <input type="checkbox" name="exclude_active_clients" {% if fr.get('exclude_active_clients', True) %}checked{% endif %}>
+            <span>Ocultar clientes activos de la cartera (no pisar cuentas)</span>
+          </label>
+          <label class="ct-check-inline">
+            <input type="checkbox" name="use_custom_tariffs" {% if fr.get('use_custom_tariffs', True) %}checked{% endif %}>
+            <span>Cruzar fletes de mercado contra Tarifario Propio</span>
+          </label>
+        </div>
+        {% if is_superadmin_mode %}
+        <label class="ct-check-inline" style="margin-top: 0.75rem;">
+          <input type="checkbox" name="use_legacy_freight_engine" {% if fr.get('use_legacy_freight_engine', False) %}checked{% endif %}>
+          <span>Usar motor Freight dedicado con padrón histórico (/dashboard)</span>
+        </label>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if 'supply' in enabled_modules %}
+      {% set sp = rules.get('supply', {}) %}
+      <div class="ct-adm-box">
+        <h3>⚙️ Reglas del Módulo Supply (Compras Industriales)</h3>
+        <label class="ct-check-inline">
+          <input type="checkbox" name="audit_aladi" {% if sp.get('audit_aladi', True) %}checked{% endif %}>
+          <span>Destacar alertas de operaciones sin acuerdo ALADI 0%</span>
+        </label>
+      </div>
+      {% endif %}
+
+      {% if is_superadmin_mode %}
+      <div class="ct-adm-box">
+        <h3>🌎 Alcance de Datos (Países habilitados)</h3>
+        <input type="text" name="countries" value="{{ (rules.get('data_scope', {}).get('countries', ['Argentina', 'Chile']))|join(', ') }}" class="input-field" placeholder="Argentina, Chile, Brasil, Perú">
+      </div>
+      {% endif %}
+
+      <div style="display: flex; justify-content: flex-end;">
+        <button type="submit" class="btn-primary">💾 Guardar Configuración y Reglas</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  <!-- TAB 2: CARTERA PROPIA (CLIENTES ACTIVOS / PROVEEDORES / COMPETIDORES) -->
+  {% if active_tab == 'cartera' %}
+  <section class="ct-adm-panel">
+    <h2>🛡️ Cartera Propia de {{ company.name }}</h2>
+    <p class="ct-adm-panel-sub">Cuentas propias que el radar protege para no pisar clientes actuales, o proveedores/competidores en seguimiento.</p>
+
+    <form method="POST" action="{{ base_action_url }}/portfolio/add" class="ct-inline-add-form">
+      <input type="hidden" name="return_to" value="{{ return_url }}">
+      <input type="text" name="client_name" class="input-field" required placeholder="Razón social / Empresa (ej. BUNGE CHILE SPA)">
+      <input type="text" name="tax_id" class="input-field" placeholder="RUT / CUIT (opcional)">
+      <select name="relationship_type" class="select-field">
+        <option value="ACTIVE_CLIENT">Cliente Activo (Proteger)</option>
+        <option value="SUPPLIER">Proveedor Actual</option>
+        <option value="COMPETITOR">Competidor en Seguimiento</option>
+      </select>
+      <label class="ct-check-inline"><input type="checkbox" name="exclude_from_prospecting" checked> <span>Excluir del radar</span></label>
+      <button type="submit" class="btn-primary">+ Agregar</button>
+    </form>
+
+    <div tabindex="0" role="region" aria-label="Cartera propia del cliente" class="ct-table-wrap" style="margin-top: 1rem;">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Empresa</th>
+            <th scope="col">RUT / CUIT</th>
+            <th scope="col">Relación</th>
+            <th scope="col">Regla en Radar</th>
+            <th scope="col">Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in portfolio %}
+          <tr class="ct-row-main">
+            <th scope="row"><strong>{{ item.client_name }}</strong>{% if item.notes %}<div class="ct-op-line">{{ item.notes }}</div>{% endif %}</th>
+            <td class="ct-mono">{{ item.tax_id or '—' }}</td>
+            <td><span class="ct-badge-soft">{{ item.relationship_type }}</span></td>
+            <td>{{ '🛡️ Oculta en prospección' if item.exclude_from_prospecting else '👁️ Monitoreada' }}</td>
+            <td>
+              <form method="POST" action="{{ base_action_url }}/portfolio/{{ item.id }}/delete" style="display:inline;">
+                <input type="hidden" name="return_to" value="{{ return_url }}">
+                <button type="submit" class="ct-link-chip" style="color:#b91c1c;">Eliminar</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center; padding:2rem; color:#64748b;">Todavía no hay cuentas cargadas en la cartera propia.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- TAB 3: TARIFARIO PROPIO (SOLO SI APLICA MÓDULO FREIGHT) -->
+  {% if active_tab == 'tarifas' and caps.tariffs %}
+  <section class="ct-adm-panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+      <div>
+        <h2>🏷️ Tarifario Propio de {{ company.name }}</h2>
+        <p class="ct-adm-panel-sub">Rutas y tarifas en USD/camión exclusivas de esta empresa para el módulo Freight.</p>
+      </div>
+      {% if company.rules.get('freight', {}).get('use_legacy_freight_engine') %}
+        <a href="/tarifas/" class="btn-secondary-apple">Abrir Editor Completo de Tarifario ↗</a>
+      {% endif %}
+    </div>
+
+    <form method="POST" action="{{ base_action_url }}/tariffs/add" class="ct-inline-add-form">
+      <input type="hidden" name="return_to" value="{{ return_url }}">
+      <input type="text" name="origin" class="input-field" required placeholder="Origen (ej. ROSARIO)">
+      <input type="text" name="destination" class="input-field" required placeholder="Destino (ej. SANTIAGO)">
+      <select name="equipment_type" class="select-field">
+        <option value="SECO">SECO</option>
+        <option value="FRIO">FRIO</option>
+        <option value="IMO">IMO</option>
+      </select>
+      <input type="number" step="any" name="sale_price_usd" class="input-field" required placeholder="Tarifa Venta USD">
+      <input type="number" step="any" name="estimated_carrier_cost_usd" class="input-field" placeholder="Costo Fletero USD">
+      <button type="submit" class="btn-primary">+ Agregar Tarifa</button>
+    </form>
+
+    <div tabindex="0" role="region" aria-label="Tarifas del cliente" class="ct-table-wrap" style="margin-top: 1rem;">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Origen → Destino</th>
+            <th scope="col">Equipo</th>
+            <th scope="col">Tarifa Venta</th>
+            <th scope="col">Costo Estimado</th>
+            <th scope="col">Origen</th>
+            <th scope="col">Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in tariffs %}
+          <tr class="ct-row-main">
+            <th scope="row"><strong>{{ t.origin }} → {{ t.destination }}</strong></th>
+            <td><span class="ct-cargo-badge ct-cargo-{{ (t.equipment_type or 'seco')|lower }}">{{ t.equipment_type or 'SECO' }}</span></td>
+            <td><strong>USD {{ "{:,.0f}".format(t.sale_price_usd).replace(",", ".") }}</strong></td>
+            <td>USD {{ "{:,.0f}".format(t.estimated_carrier_cost_usd).replace(",", ".") }}</td>
+            <td><span class="ct-badge-soft">{{ t.tariff_source or 'MANUAL' }}</span></td>
+            <td>
+              <form method="POST" action="{{ base_action_url }}/tariffs/{{ t.id }}/delete" style="display:inline;">
+                <input type="hidden" name="return_to" value="{{ return_url }}">
+                <button type="submit" class="ct-link-chip" style="color:#b91c1c;">Quitar</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center; padding:2rem; color:#64748b;">No hay tarifas activas cargadas para esta empresa.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- TAB 4: PRODUCTOS & PRECIOS OBJETIVO (SOLO SI APLICA MARKET O SUPPLY) -->
+  {% if active_tab == 'productos' and caps.products_catalog %}
+  <section class="ct-adm-panel">
+    <h2>📦 Productos, Insumos &amp; Precios de Referencia</h2>
+    <p class="ct-adm-panel-sub">Cargá los productos que vende (Market) o insumos SACH que compra (Supply) esta empresa para auditar precios del mercado en 1 click.</p>
+
+    <form method="POST" action="{{ base_action_url }}/products/add" class="ct-inline-add-form">
+      <input type="hidden" name="return_to" value="{{ return_url }}">
+      <select name="module_key" class="select-field">
+        {% if 'market' in enabled_modules %}<option value="market">🌾 Market (Venta)</option>{% endif %}
+        {% if 'supply' in enabled_modules %}<option value="supply">⚙️ Supply (Compra)</option>{% endif %}
+      </select>
+      <input type="text" name="name" class="input-field" required placeholder="Producto / Insumo (ej. Aceite de Girasol)">
+      <input type="text" name="sach_code" class="input-field" placeholder="SACH (ej. 151219)">
+      <input type="text" name="brand_name" class="input-field" placeholder="Marca (opcional)">
+      <input type="number" step="any" name="target_unit_price_usd" class="input-field" placeholder="Precio ref. USD">
+      <select name="price_unit" class="select-field">
+        <option value="USD/kg">USD/kg</option>
+        <option value="USD/tn">USD/tn</option>
+      </select>
+      <button type="submit" class="btn-primary">+ Guardar</button>
+    </form>
+
+    <div tabindex="0" role="region" aria-label="Productos configurados del cliente" class="ct-table-wrap" style="margin-top: 1rem;">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Producto / Insumo</th>
+            <th scope="col">Módulo</th>
+            <th scope="col">SACH / Marca</th>
+            <th scope="col">Precio Objetivo</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pr in products %}
+          <tr class="ct-row-main">
+            <th scope="row"><strong>{{ pr.name }}</strong></th>
+            <td><span class="ct-mod-chip ct-mod-{{ pr.module_key }}">{{ pr.module_key|upper }}</span></td>
+            <td>
+              {% if pr.sach_code %}<span class="ct-sach-badge">SACH {{ pr.sach_code }}</span>{% endif %}
+              {% if pr.brand_name %}<span class="ct-brand-tag">🏷️ {{ pr.brand_name }}</span>{% endif %}
+            </td>
+            <td>
+              {% if pr.target_unit_price_usd %}
+                <strong>USD {{ pr.target_unit_price_usd }} {{ pr.price_unit }}</strong>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td style="display:flex; gap:0.45rem;">
+              <a href="/crosstrade/workspace?product={{ pr.module_key }}&q={{ (pr.sach_code or pr.name)|urlencode }}{% if pr.target_unit_price_usd %}&target_price={{ pr.target_unit_price_usd }}{% endif %}&client_name={{ company.name|urlencode }}" class="ct-link-chip">🔍 Ver en Radar</a>
+              <form method="POST" action="{{ base_action_url }}/products/{{ pr.id }}/delete" style="display:inline;">
+                <input type="hidden" name="return_to" value="{{ return_url }}">
+                <button type="submit" class="ct-link-chip" style="color:#b91c1c;">Eliminar</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center; padding:2rem; color:#64748b;">Todavía no hay productos ni precios objetivo cargados.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- TAB 5: USUARIOS -->
+  {% if active_tab == 'usuarios' %}
+  <section class="ct-adm-panel">
+    <h2>👥 Usuarios con Acceso a {{ company.name }}</h2>
+    <p class="ct-adm-panel-sub">Los usuarios con rol <strong>ADMIN</strong> pueden gestionar las reglas, cartera y tarifas/productos de su empresa.</p>
+
+    <form method="POST" action="{{ base_action_url }}/users/add" class="ct-inline-add-form">
+      <input type="hidden" name="return_to" value="{{ return_url }}">
+      <input type="text" name="full_name" class="input-field" required placeholder="Nombre y apellido">
+      <input type="email" name="email" class="input-field" required placeholder="usuario@empresa.com">
+      <input type="text" name="password" class="input-field" required placeholder="Contraseña inicial">
+      <select name="role" class="select-field">
+        <option value="ADMIN">ADMIN (Gestiona empresa)</option>
+        <option value="COMMERCIAL">COMMERCIAL (Solo consulta/CRM)</option>
+      </select>
+      <button type="submit" class="btn-primary">+ Crear Usuario</button>
+    </form>
+
+    <div tabindex="0" role="region" aria-label="Usuarios del cliente" class="ct-table-wrap" style="margin-top: 1rem;">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Nombre</th>
+            <th scope="col">Email</th>
+            <th scope="col">Rol</th>
+            <th scope="col">Estado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr class="ct-row-main">
+            <th scope="row"><strong>{{ u.full_name }}</strong></th>
+            <td class="ct-mono">{{ u.email }}</td>
+            <td><span class="ct-badge-soft">{{ u.role.value if u.role.value is defined else u.role }}</span></td>
+            <td>{{ '✅ Activo' if u.is_active else '⏸️ Inactivo' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

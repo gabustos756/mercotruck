@@ -7,19 +7,23 @@
   <!-- Compact Single-Row Product Context Bar -->
   <div class="ct-ws-topbar">
     <div class="ct-ws-topbar-left">
-      <a href="/radar/setup" class="ct-back-wiz">← Reconfigurar Radar</a>
-      <span class="ct-ws-sep" aria-hidden="true">/</span>
+      {% if can_use_wizard %}
+        <a href="/radar/setup" class="ct-back-wiz">← Reconfigurar Radar</a>
+        <span class="ct-ws-sep" aria-hidden="true">/</span>
+      {% endif %}
       <span class="ct-ws-prod-pill ct-pill-market">🌾 CrossTrade Market</span>
       <span class="ct-ws-obj-pill">{{ ws.objective_label }}</span>
       {% if ws.client_name %}
         <span class="ct-ws-client-pill">Reunión: <strong>{{ ws.client_name }}</strong></span>
       {% endif %}
     </div>
+    {% if (allowed_modules|default(['market', 'supply', 'freight']))|length > 1 %}
     <div class="ct-ws-switcher" role="navigation" aria-label="Cambiar Producto CrossTrade">
-      <a href="/crosstrade/workspace?product=market{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn active">🌾 Market</a>
-      <a href="/crosstrade/workspace?product=supply{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">⚙️ Supply</a>
-      <a href="/crosstrade/workspace?product=freight{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">🚛 Freight</a>
+      {% if 'market' in allowed_modules %}<a href="/crosstrade/workspace?product=market{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn active">🌾 Market</a>{% endif %}
+      {% if 'supply' in allowed_modules %}<a href="/crosstrade/workspace?product=supply{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">⚙️ Supply</a>{% endif %}
+      {% if 'freight' in allowed_modules %}<a href="/crosstrade/workspace?product=freight{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-sw-btn">🚛 Freight</a>{% endif %}
     </div>
+    {% endif %}
   </div>
 
   <!-- Product Header -->

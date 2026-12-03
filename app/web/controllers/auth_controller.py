@@ -5,10 +5,11 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.security import verify_password, create_access_token, DEFAULT_TOKEN_EXPIRY_SECONDS
-from app.core.auth import COOKIE_AUTH_NAME, get_current_user_optional, get_current_user
+from app.core.auth import COOKIE_AUTH_NAME, get_current_user_optional, get_user_landing_url, get_current_user
 from app.domain.models.user import User
 
 router = APIRouter(tags=["Auth"])
@@ -34,14 +35,15 @@ async def login_page(
     """Muestra el formulario de inicio de sesión."""
     # Si ya está autenticado, redirigir a dashboard o next
     if current_user:
-        target = next if (next and next.startswith("/") and not next.startswith("/login") and next != "/") else "/dashboard"
+        default_home = get_user_landing_url(current_user)
+        target = next if (next and next.startswith("/") and not next.startswith("/login") and next != "/") else default_home
         return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
     
     return templates.TemplateResponse(
         request=request,
         name="login.html",
         context={
-            "next": next or "/dashboard",
+            "next": next or "",
             "error": None,
             "is_mercotruck_host": _is_mercotruck_host(request),
         }
@@ -60,7 +62,7 @@ async def login_submit(
     clean_identifier = email.strip().lower()
     
     # Buscar usuario en la base de datos (por email exacto o por username ej. 'maria' / 'mpalomino')
-    query = select(User).where(
+    query = select(User).options(selectinload(User.company)).where(
         (User.email == clean_identifier) |
         (User.email == f"{clean_identifier}@crosstrade.com") |
         (User.email == f"{clean_identifier}@mercotruck.com")
@@ -109,8 +111,8 @@ async def login_submit(
         expires_in=expires_in
     )
     
-    # Determinar URL de destino (Asesor Comercial CrossTrade entra directo al Wizard de Diagnóstico)
-    default_home = "/radar/setup" if getattr(user, "company_id", 1) == 2 and user.role.value != "SUPERADMIN" else "/dashboard"
+    # Determinar URL de destino según rol, tipo de empresa y módulos contratados
+    default_home = get_user_landing_url(user)
     if not next or next == "/" or next.startswith("/superadmin"):
         target = default_home
     else:

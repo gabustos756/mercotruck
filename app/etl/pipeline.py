@@ -88,6 +88,11 @@ def init_db_tables():
         ("softtrade_shipments", "payment_terms", "VARCHAR(120)"),
         ("softtrade_shipments", "cargo_type", "VARCHAR(60)"),
         ("softtrade_shipments", "agent_name", "VARCHAR(255)"),
+        ("companies", "company_type", "VARCHAR(30) DEFAULT 'CLIENT'"),
+        ("companies", "enabled_modules_json", "TEXT DEFAULT '[\"freight\"]'"),
+        ("companies", "rules_json", "TEXT DEFAULT '{}'"),
+        ("commercial_interactions", "company_id", "INTEGER REFERENCES companies(id) ON DELETE CASCADE"),
+        ("prospect_contacts", "company_id", "INTEGER REFERENCES companies(id) ON DELETE CASCADE"),
     ]
     for tbl, col, col_type in migrations:
         try:
@@ -270,7 +275,23 @@ def create_default_users(db: Session):
     pwd_hash = get_password_hash(target_pwd)
     matias_pwd_hash = get_password_hash("Mercotruck2026!")
 
+    # Tenant #1: Mercotruck S.R.L. (Cliente privado vinculado al módulo Freight con sus propias reglas)
     tenant1 = db.query(Company).filter(Company.id == 1).first()
+    merco_default_rules = {
+        "freight": {
+            "truck_capacity_kg": 28500,
+            "exclude_active_clients": True,
+            "use_custom_tariffs": True,
+            "use_legacy_freight_engine": True,
+            "equipment_types": ["SECO", "FRIO", "IMO"],
+            "radio_exacto_km": 50,
+            "radio_cercano_km": 100,
+        },
+        "data_scope": {
+            "countries": ["Argentina", "Chile"],
+            "transport_modes": ["CARRETERO-TERRESTRE"],
+        },
+    }
     if not tenant1:
         tenant1 = Company(
             id=1,
@@ -281,11 +302,31 @@ def create_default_users(db: Session):
             contact_email="mpalomino@mercotruck.com",
             plan_tier=PlanTier.PRO,
             subscription_status=SubscriptionStatus.ACTIVE,
+            company_type="CLIENT",
+            logo_url="/static/images/mercotruck_logo_petrol.png",
             max_trucks=50,
             max_users=10,
         )
+        tenant1.enabled_modules = ["freight"]
+        tenant1.rules = merco_default_rules
         db.add(tenant1)
         db.commit()
+    else:
+        changed_t1 = False
+        if not tenant1.company_type:
+            tenant1.company_type = "CLIENT"
+            changed_t1 = True
+        if not tenant1.logo_url:
+            tenant1.logo_url = "/static/images/mercotruck_logo_petrol.png"
+            changed_t1 = True
+        if not tenant1.enabled_modules_json or tenant1.enabled_modules_json == "[]":
+            tenant1.enabled_modules = ["freight"]
+            changed_t1 = True
+        if not tenant1.rules_json or tenant1.rules_json == "{}":
+            tenant1.rules = merco_default_rules
+            changed_t1 = True
+        if changed_t1:
+            db.commit()
 
     merco_sa = db.query(User).filter(User.email == "superadmin@mercotruck.com").first()
     legacy_sa = db.query(User).filter(User.email == "superadmin@crosstruck.com").first()
@@ -357,7 +398,7 @@ def create_default_users(db: Session):
         matias_user.is_active = True
         db.commit()
 
-    # Tenant #2: CrossTrade Intelligence (Plataforma Multi-Vertical Generalizada)
+    # Tenant #2: CrossTrade Intelligence (Equipo Interno / Plataforma Multi-Módulo)
     tenant2 = db.query(Company).filter(Company.id == 2).first()
     if not tenant2:
         tenant2 = Company(
@@ -369,11 +410,53 @@ def create_default_users(db: Session):
             contact_email="maria@crosstrade.com",
             plan_tier=PlanTier.ENTERPRISE,
             subscription_status=SubscriptionStatus.ACTIVE,
+            company_type="INTERNAL_PLATFORM",
+            logo_url="/static/images/logo_crosstrade.svg",
             max_trucks=500,
             max_users=50,
         )
+        tenant2.enabled_modules = ["market", "supply", "freight"]
         db.add(tenant2)
         db.commit()
+    else:
+        changed_t2 = False
+        if tenant2.company_type != "INTERNAL_PLATFORM":
+            tenant2.company_type = "INTERNAL_PLATFORM"
+            changed_t2 = True
+        if set(tenant2.enabled_modules) != {"market", "supply", "freight"}:
+            tenant2.enabled_modules = ["market", "supply", "freight"]
+            changed_t2 = True
+        if changed_t2:
+            db.commit()
+
+    # Asegurar que la secuencia de PostgreSQL para companies.id avance tras los IDs fijos 1 y 2
+    try:
+        db.execute(text("SELECT setval(pg_get_serial_sequence('companies', 'id'), COALESCE((SELECT MAX(id) FROM companies), 2), true)"))
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    # Sincronizar cartera activa de Mercotruck (id=1) hacia tenant_portfolio_clients si aún está vacía
+    try:
+        from app.domain.models.tenant_entities import TenantPortfolioClient
+        existing_portfolio = db.query(TenantPortfolioClient).filter(TenantPortfolioClient.company_id == 1).count()
+        if existing_portfolio == 0:
+            active_prospects = db.query(Prospect).filter(Prospect.is_existing_client == True).all()
+            for ap in active_prospects:
+                db.add(TenantPortfolioClient(
+                    company_id=1,
+                    prospect_id=ap.id,
+                    client_name=ap.name,
+                    tax_id=ap.tax_id,
+                    relationship_type="ACTIVE_CLIENT",
+                    exclude_from_prospecting=True,
+                    notes=f"Sincronizado desde Tarifario Activo ({ap.active_client_alias or ap.name})",
+                ))
+            if active_prospects:
+                db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.debug(f"Portfolio sync skip: {e}")
 
     maria_pwd_hash = get_password_hash("CrossTrade2026!")
     maria_user = db.query(User).filter(User.email == "maria@crosstrade.com").first()

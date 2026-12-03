@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}Consola de Clientes — CrossTrade Superadmin{% endblock %}
+
+{% block content %}
+<div class="ct-adm-shell">
+  <header class="ct-adm-header">
+    <div>
+      <div class="ct-adm-eyebrow">CROSSTRADE SUPERADMIN · GESTIÓN MULTI-TENANT</div>
+      <h1 class="ct-adm-title">Clientes &amp; Módulos Contratados</h1>
+      <p class="ct-adm-sub">
+        Administrá todos los clientes de CrossTrade desde un solo lugar: módulos activos (<strong>Market</strong>, <strong>Supply</strong>, <strong>Freight</strong>), reglas propias, cartera protegida, tarifas/productos y usuarios.
+      </p>
+    </div>
+    <button type="button" class="btn-primary ct-adm-cta" onclick="document.getElementById('newClientModal').classList.add('active')">
+      + Nuevo Cliente
+    </button>
+  </header>
+
+  {% if msg %}
+    <div class="ct-toast-ok">✅ {{ msg }}</div>
+  {% endif %}
+  {% if err %}
+    <div class="ct-toast-err">⚠️ {{ err }}</div>
+  {% endif %}
+
+  <!-- KPI Strip -->
+  <section class="ct-kpi-strip" aria-label="Resumen de clientes">
+    <article class="ct-kpi-card ct-kpi-accent">
+      <div class="ct-kpi-label">Clientes Activos</div>
+      <div class="ct-kpi-val">{{ total_clients }}</div>
+      <div class="ct-kpi-meta">{{ total_users }} usuarios corporativos habilitados</div>
+    </article>
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">🌾 En CrossTrade Market</div>
+      <div class="ct-kpi-val">{{ mod_totals.market }}</div>
+      <div class="ct-kpi-meta">Exportadores, alimentos &amp; precios FOB/kg</div>
+    </article>
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">⚙️ En CrossTrade Supply</div>
+      <div class="ct-kpi-val">{{ mod_totals.supply }}</div>
+      <div class="ct-kpi-meta">Importadores, industria &amp; costos CIF/tn</div>
+    </article>
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">🚛 En CrossTrade Freight</div>
+      <div class="ct-kpi-val">{{ mod_totals.freight }}</div>
+      <div class="ct-kpi-meta">{{ total_tariffs }} tarifas activas · {{ total_products }} productos</div>
+    </article>
+  </section>
+
+  <!-- Filter & Module Tabs -->
+  <div class="ct-adm-toolbar">
+    <div class="ct-ws-switcher" role="navigation" aria-label="Filtrar por módulo">
+      <a href="/admin/clientes?module=TODOS&q={{ q|urlencode }}" class="ct-sw-btn {% if active_module_filter == 'todos' %}active{% endif %}">Todos ({{ total_clients }})</a>
+      {% for m in all_modules %}
+      <a href="/admin/clientes?module={{ m.key }}&q={{ q|urlencode }}" class="ct-sw-btn {% if active_module_filter == m.key %}active{% endif %}">{{ m.icon }} {{ m.short_name }} ({{ mod_totals[m.key] }})</a>
+      {% endfor %}
+    </div>
+    <form method="GET" action="/admin/clientes" class="ct-adm-search">
+      <input type="hidden" name="module" value="{{ active_module_filter }}">
+      <input type="text" name="q" value="{{ q }}" class="input-field" placeholder="Buscar cliente, CUIT o email...">
+      <button type="submit" class="btn-secondary-apple">Buscar</button>
+    </form>
+  </div>
+
+  <!-- Clients Table -->
+  <section class="ct-table-card">
+    <div tabindex="0" role="region" aria-label="Listado de clientes CrossTrade" class="ct-table-wrap">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Cliente / Empresa</th>
+            <th scope="col">Módulos Contratados</th>
+            <th scope="col">Recursos Propios</th>
+            <th scope="col">Plan &amp; Estado</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in clients %}
+          <tr class="ct-row-main">
+            <th scope="row" class="ct-col-company">
+              <div style="display: flex; align-items: center; gap: 0.65rem;">
+                {% if c.logo_url %}
+                  <img src="{{ c.logo_url }}" alt="{{ c.name }}" style="height: 24px; max-width: 72px; object-fit: contain; border-radius: 4px; background: #f8fafc; padding: 2px 5px; border: 1px solid #e2e8f0;">
+                {% else %}
+                  <span class="ct-avatar-badge">{{ c.name[:2]|upper }}</span>
+                {% endif %}
+                <div>
+                  <div class="ct-comp-name">{{ c.name }}</div>
+                  <div class="ct-comp-meta">
+                    <span>{{ c.country }}</span>
+                    <span class="ct-mono">{{ c.cuit_rut }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="ct-op-line" style="margin-top: 0.35rem;">{{ c.contact_email }}</div>
+            </th>
+
+            <td>
+              <div class="ct-tag-list">
+                {% for mm in c.modules_meta %}
+                  <span class="ct-mod-chip ct-mod-{{ mm.key }}">{{ mm.icon }} {{ mm.name }}</span>
+                {% endfor %}
+              </div>
+              {% if c.rules.get('freight', {}).get('use_legacy_freight_engine') %}
+                <div class="ct-op-line">Motor Freight dedicado + Tarifario Oficial</div>
+              {% endif %}
+            </td>
+
+            <td>
+              <div class="ct-res-chips">
+                <span class="ct-res-chip">👥 {{ c.users_count }} usuarios</span>
+                <span class="ct-res-chip">🛡️ {{ c.portfolio_count }} cartera</span>
+                {% if c.caps.tariffs %}
+                  <span class="ct-res-chip">🏷️ {{ c.tariffs_count }} tarifas</span>
+                {% endif %}
+                {% if c.caps.products_catalog %}
+                  <span class="ct-res-chip">📦 {{ c.products_count }} productos</span>
+                {% endif %}
+                <span class="ct-res-chip">📋 {{ c.crm_count }} CRM</span>
+              </div>
+            </td>
+
+            <td>
+              <span class="ct-badge-soft">{{ c.plan_tier }}</span>
+              <span class="ct-aladi-ok" style="margin-left: 0.25rem;">{{ c.subscription_status }}</span>
+            </td>
+
+            <td>
+              <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                <a href="/admin/clientes/{{ c.id }}" class="btn-primary" style="padding: 0.42rem 0.85rem; font-size: 0.78rem; text-decoration: none;">
+                  ⚙️ Gestionar
+                </a>
+                <a href="{{ c.preview_url }}" class="btn-secondary-apple" style="padding: 0.42rem 0.8rem; font-size: 0.78rem; text-decoration: none;">
+                  👁️ Ver Radar
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- Modal: Crear Nuevo Cliente -->
+<div id="newClientModal" class="modal-backdrop">
+  <div class="modal-card" style="max-width: 640px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <div>
+        <h2 style="font-size: 1.35rem; font-weight: 800; margin: 0;">+ Dar de Alta Nuevo Cliente</h2>
+        <div style="font-size: 0.82rem; color: var(--text-muted);">Creá la empresa, asignale sus módulos contratados y generá su usuario Admin.</div>
+      </div>
+      <button type="button" onclick="document.getElementById('newClientModal').classList.remove('active')" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-muted);">✕</button>
+    </div>
+
+    <form method="POST" action="/admin/clientes/create" style="display: flex; flex-direction: column; gap: 0.9rem;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+        <div class="form-group">
+          <label>Nombre comercial *</label>
+          <input type="text" name="name" class="input-field" required placeholder="Ej. Aceitera del Valle S.A.">
+        </div>
+        <div class="form-group">
+          <label>CUIT / RUT</label>
+          <input type="text" name="cuit_rut" class="input-field" placeholder="Ej. 30-71234567-8">
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+        <div class="form-group">
+          <label>País</label>
+          <input type="text" name="country" value="Argentina" class="input-field">
+        </div>
+        <div class="form-group">
+          <label>Plan</label>
+          <select name="plan_tier" class="select-field">
+            <option value="TRIAL">TRIAL</option>
+            <option value="STARTER">STARTER</option>
+            <option value="PRO" selected>PRO</option>
+            <option value="ENTERPRISE">ENTERPRISE</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>URL Logo (opcional)</label>
+          <input type="text" name="logo_url" class="input-field" placeholder="/static/images/...">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Módulos Contratados *</label>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-top: 0.25rem;">
+          {% for m in all_modules %}
+          <label class="ct-mod-check">
+            <input type="checkbox" name="modules" value="{{ m.key }}" {% if m.key == 'market' %}checked{% endif %}>
+            <span><strong>{{ m.icon }} {{ m.short_name }}</strong><small>{{ m.audience[:28] }}...</small></span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.9rem;">
+        <div style="font-size: 0.78rem; font-weight: 800; color: #0f172a; margin-bottom: 0.6rem;">👤 Usuario Administrador Inicial del Cliente (opcional)</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
+          <div class="form-group">
+            <label>Nombre completo</label>
+            <input type="text" name="admin_full_name" class="input-field" placeholder="Ej. Laura Gómez">
+          </div>
+          <div class="form-group">
+            <label>Email de acceso</label>
+            <input type="email" name="admin_email" class="input-field" placeholder="laura@empresa.com">
+          </div>
+        </div>
+        <div class="form-group" style="margin-top: 0.65rem;">
+          <label>Contraseña inicial</label>
+          <input type="text" name="admin_password" class="input-field" placeholder="Ej. Cliente2026!">
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.25rem;">
+        <button type="button" class="btn-secondary-apple" onclick="document.getElementById('newClientModal').classList.remove('active')">Cancelar</button>
+        <button type="submit" class="btn-primary">Crear Cliente &amp; Configurar →</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

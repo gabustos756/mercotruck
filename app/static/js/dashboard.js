@@ -16,6 +16,8 @@ function updateThemeButtonUI(theme) {
   }
 }
 
+let _loadingSafetyTimer = null;
+
 function showLoadingOverlay(subText) {
   const overlay = document.getElementById('loadingOverlay');
   if (overlay) {
@@ -24,15 +26,29 @@ function showLoadingOverlay(subText) {
       if (sub) sub.innerText = subText;
     }
     overlay.classList.remove('hidden');
+    clearTimeout(_loadingSafetyTimer);
+    // Safety net: never leave the user trapped behind the spinner if navigation aborts or returns an error
+    _loadingSafetyTimer = setTimeout(hideLoadingOverlay, 12000);
   }
 }
 
 function hideLoadingOverlay() {
+  clearTimeout(_loadingSafetyTimer);
   const overlay = document.getElementById('loadingOverlay');
   if (overlay) {
     overlay.classList.add('hidden');
   }
 }
+
+// Always clear spinner when returning via browser Back/Forward button (bfcache) or tab restore
+window.addEventListener('pageshow', () => hideLoadingOverlay());
+window.addEventListener('popstate', () => hideLoadingOverlay());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) hideLoadingOverlay();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideLoadingOverlay();
+});
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();

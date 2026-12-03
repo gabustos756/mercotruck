@@ -14,6 +14,7 @@ from app.domain.models.interaction import CommercialInteraction
 from app.domain.models.simulation import SavedQuoteSimulation
 from app.domain.models.favorite import ProspectFavorite
 from app.domain.models.client_master_profile import ClientMasterProfile
+from app.domain.models.tenant_entities import TenantPortfolioClient, TenantProduct, TenantCrmDeal
 
 __all__ = [
     "Company",
@@ -40,5 +41,8 @@ __all__ = [
     "CommercialInteraction",
     "SavedQuoteSimulation",
     "ProspectFavorite",
-    "ClientMasterProfile"
+    "ClientMasterProfile",
+    "TenantPortfolioClient",
+    "TenantProduct",
+    "TenantCrmDeal"
 ]

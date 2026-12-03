@@ -10,12 +10,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=2.4.0">
+  <link rel="stylesheet" href="/static/css/style.css?v=2.4.1">
   <link rel="icon" type="image/svg+xml" href="/static/images/logo_crosstrade.svg">
   {% if google_maps_api_key %}
     <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry&loading=async" async defer></script>
   {% endif %}
-  <script src="/static/js/dashboard.js?v=2.4.0" defer></script>
+  <script src="/static/js/dashboard.js?v=2.4.1" defer></script>
 </head>
 <body>
 
@@ -35,20 +35,31 @@
   <nav class="navbar">
     {% set nav_user = user or current_user %}
     {% set nav_role = nav_user.role.value if (nav_user and nav_user.role.value is defined) else (nav_user.role|string if nav_user else '') %}
-    {% set is_merco_client = (nav_user and nav_user.company_id == 1 and nav_role != 'SUPERADMIN') %}
-    {% set is_ct_advisor = (nav_user and nav_user.company_id == 2 and nav_role != 'SUPERADMIN') %}
+    {% set nav_comp = nav_user.company if (nav_user and nav_user.company is defined) else None %}
     {% set is_superadmin = (nav_role == 'SUPERADMIN') %}
+    {% set is_ct_advisor = (not is_superadmin) and ((nav_comp and nav_comp.company_type == 'INTERNAL_PLATFORM') or (nav_user and nav_user.company_id == 2)) %}
+    {% set is_client_user = (nav_user is not none) and (not is_superadmin) and (not is_ct_advisor) %}
+    {% set is_client_admin = is_client_user and (nav_role == 'ADMIN') %}
+    {% set client_mods = nav_comp.enabled_modules if (nav_comp and nav_comp.enabled_modules is defined) else (['freight'] if is_client_user else ['market', 'supply', 'freight']) %}
+    {% set is_legacy_freight = is_client_user and ((nav_comp and (nav_comp.rules or {}).get('freight', {}).get('use_legacy_freight_engine', False)) or (not nav_comp and nav_user.company_id == 1)) %}
+    {% set brand_href = '/admin/clientes' if is_superadmin else ('/radar/setup' if is_ct_advisor else ('/dashboard' if is_legacy_freight else ('/crosstrade/workspace?product=' ~ (client_mods[0] if client_mods else 'market')))) %}
     <div class="navbar-header">
-      <a href="{{ '/radar/setup' if (is_ct_advisor or is_superadmin) else '/dashboard' }}" class="brand" aria-label="CrossTrade Intelligence">
+      <a href="{{ brand_href }}" class="brand" aria-label="CrossTrade Intelligence">
         <img src="/static/images/logo_crosstrade.svg" alt="CrossTrade" style="width: 28px; height: 28px; border-radius: 7px;">
         <span class="ct-brand-wordmark">CROSSTRADE</span>
         <span class="brand-divider" aria-hidden="true"></span>
-        {% if is_merco_client %}
-          <span class="brand-client-pill" title="Cuenta Cliente: Mercotruck">
-            <img src="/static/images/mercotruck_logo_petrol.png" alt="Mercotruck" style="height: 16px; width: auto; display: block;">
+        {% if is_client_user %}
+          <span class="brand-client-pill" title="Cuenta Cliente: {{ nav_comp.name if nav_comp else 'Cliente' }}">
+            {% if nav_comp and nav_comp.logo_url %}
+              <img src="{{ nav_comp.logo_url }}" alt="{{ nav_comp.name }}" style="height: 16px; width: auto; display: block;">
+            {% elif is_legacy_freight %}
+              <img src="/static/images/mercotruck_logo_petrol.png" alt="Mercotruck" style="height: 16px; width: auto; display: block;">
+            {% else %}
+              <span style="font-size: 0.72rem; font-weight: 800; color: #0f172a; padding: 0 0.25rem;">{{ nav_comp.name if nav_comp else 'Cliente' }}</span>
+            {% endif %}
           </span>
         {% else %}
-          <span class="brand-badge">Intelligence · 3 Productos</span>
+          <span class="brand-badge">Intelligence · Plataforma</span>
         {% endif %}
       </a>
 
@@ -60,9 +71,21 @@
       </button>
     </div>
 
-    <!-- Nav Items: Desktop Segmented Control & Mobile Drawer -->
+    <!-- Nav Items: Clean Role-Based Multi-Tenant Navigation -->
     <div class="nav-menu-wrapper" id="navMenuWrapper">
       <nav class="nav-menu-pills" aria-label="Navegación principal">
+        {% if is_superadmin %}
+        <a href="/admin/clientes" class="nav-link {% if request.url.path.startswith('/admin/clientes') %}active{% endif %}" onclick="closeMobileMenu()">
+          <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Clientes</span>
+        </a>
+        {% endif %}
+
         {% if is_ct_advisor or is_superadmin %}
         <a href="/radar/setup" class="nav-link {% if request.url.path.startswith('/radar/setup') %}active{% endif %}" onclick="closeMobileMenu()">
           <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -98,22 +121,50 @@
         </a>
         {% endif %}
 
-        {% if is_merco_client or is_superadmin %}
-        <a href="/dashboard" class="nav-link {% if request.url.path == '/dashboard' or request.url.path == '/' %}active{% endif %}" onclick="closeMobileMenu()">
-          <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"></circle>
-            <path d="M12 12l4.5-4.5"></path>
-            <circle cx="12" cy="12" r="2"></circle>
-          </svg>
-          <span>{{ 'Cliente Mercotruck' if is_superadmin else 'Market Radar' }}</span>
-        </a>
-        <a href="/tarifas/" class="nav-link {% if request.url.path.startswith('/tarifas') %}active{% endif %}" onclick="closeMobileMenu()">
-          <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
-            <line x1="7" y1="7" x2="7.01" y2="7"></line>
-          </svg>
-          <span>Tarifario</span>
-        </a>
+        {% if is_client_user %}
+          {% if is_legacy_freight %}
+          <a href="/dashboard" class="nav-link {% if request.url.path == '/dashboard' or request.url.path == '/' %}active{% endif %}" onclick="closeMobileMenu()">
+            <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 12l4.5-4.5"></path>
+              <circle cx="12" cy="12" r="2"></circle>
+            </svg>
+            <span>Market Radar</span>
+          </a>
+          <a href="/tarifas/" class="nav-link {% if request.url.path.startswith('/tarifas') %}active{% endif %}" onclick="closeMobileMenu()">
+            <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            </svg>
+            <span>Tarifario</span>
+          </a>
+          {% else %}
+            {% if 'market' in client_mods %}
+            <a href="/crosstrade/workspace?product=market" class="nav-link {% if request.url.path == '/crosstrade/workspace' and (active_product|default('') == 'market') %}active{% endif %}" onclick="closeMobileMenu()">
+              <span>🌾 Market</span>
+            </a>
+            {% endif %}
+            {% if 'supply' in client_mods %}
+            <a href="/crosstrade/workspace?product=supply" class="nav-link {% if request.url.path == '/crosstrade/workspace' and (active_product|default('') == 'supply') %}active{% endif %}" onclick="closeMobileMenu()">
+              <span>⚙️ Supply</span>
+            </a>
+            {% endif %}
+            {% if 'freight' in client_mods %}
+            <a href="/crosstrade/workspace?product=freight" class="nav-link {% if request.url.path == '/crosstrade/workspace' and (active_product|default('') == 'freight') %}active{% endif %}" onclick="closeMobileMenu()">
+              <span>🚛 Freight</span>
+            </a>
+            {% endif %}
+          {% endif %}
+
+          {% if is_client_admin %}
+          <a href="/mi-empresa" class="nav-link {% if request.url.path.startswith('/mi-empresa') %}active{% endif %}" onclick="closeMobileMenu()">
+            <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>Mi Empresa</span>
+          </a>
+          {% endif %}
         {% endif %}
 
         <a href="/pipeline-crm" class="nav-link {% if request.url.path == '/pipeline-crm' %}active{% endif %}" onclick="closeMobileMenu()">

@@ -9,6 +9,9 @@ from app.core.auth import (
     get_current_user_web,
     get_current_user,
     can_access_crosstrade_verticals,
+    can_access_module,
+    is_legacy_freight_client,
+    get_user_landing_url,
 )
 from app.domain.models.user import User
 from app.domain.services.crosstrade_intel import (
@@ -36,7 +39,7 @@ async def crosstrade_wizard_page(
     Los clientes privados de un solo producto (ej. Mercotruck) son redirigidos a su dashboard.
     """
     if not can_access_crosstrade_verticals(current_user):
-        return RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url=get_user_landing_url(current_user), status_code=status.HTTP_303_SEE_OTHER)
 
     idx = await get_crosstrade_index(db)
 
@@ -96,10 +99,18 @@ async def crosstrade_workspace_view(
       - supply  -> crosstrade_supply.html  (Importadores, Industria, Costos CIF/tn, SACH & ALADI)
       - freight -> crosstrade_freight.html (Transporte FTL, Frío, IMO, Incoterms & Retornos)
     """
-    if not can_access_crosstrade_verticals(current_user):
-        return RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-
     prod_key = (product or "market").lower().strip()
+    if prod_key not in ("market", "supply", "freight"):
+        prod_key = "market"
+
+    can_use_wizard = can_access_crosstrade_verticals(current_user)
+    if is_legacy_freight_client(current_user) and not can_use_wizard:
+        return RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+    if not can_access_module(current_user, prod_key):
+        return RedirectResponse(url=get_user_landing_url(current_user), status_code=status.HTTP_303_SEE_OTHER)
+
+    comp = getattr(current_user, "company", None)
+    allowed_modules = ["market", "supply", "freight"] if can_use_wizard else (comp.enabled_modules if comp else [prod_key])
 
     if prod_key == "supply":
         ws = await build_supply_workspace(
@@ -154,7 +165,9 @@ async def crosstrade_workspace_view(
         context={
             "user": current_user,
             "current_user": current_user,
-            "can_see_verticals": True,
+            "can_see_verticals": can_use_wizard,
+            "can_use_wizard": can_use_wizard,
+            "allowed_modules": allowed_modules,
             "ws": ws,
             "active_product": ws["product"],
             "google_maps_api_key": settings.GOOGLE_MAPS_API_KEY,
