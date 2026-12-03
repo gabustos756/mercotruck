@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block title %}Ingestas Multi-País &amp; Aduanas — CrossTrade Superadmin{% endblock %}
+
+{% block content %}
+<div class="ct-adm-shell">
+  <header class="ct-adm-header">
+    <div>
+      <div class="ct-adm-eyebrow">CROSSTRADE SUPERADMIN · MOTOR DE INGESTA MULTI-PAÍS</div>
+      <h1 class="ct-adm-title">Ingestas de Aduanas &amp; Nuevos Países</h1>
+      <p class="ct-adm-sub">
+        Subí archivos Excel aduaneros de cualquier corredor (<strong>Brasil, Paraguay, Uruguay, Perú, Chile, Argentina</strong>) y vía de transporte. La plataforma desduplica automáticamente y refresca los 3 productos al instante.
+      </p>
+    </div>
+  </header>
+
+  {% if msg %}
+    <div class="ct-toast-ok">✅ {{ msg }}</div>
+  {% endif %}
+  {% if err %}
+    <div class="ct-toast-err">⚠️ {{ err }}</div>
+  {% endif %}
+
+  <!-- Cobertura Actual en Base -->
+  <section class="ct-kpi-strip" aria-label="Cobertura actual de base de datos">
+    <article class="ct-kpi-card ct-kpi-accent">
+      <div class="ct-kpi-label">Operaciones Cargadas</div>
+      <div class="ct-kpi-val">{{ summary.total_ops }}</div>
+      <div class="ct-kpi-meta">Último despacho registrado: <strong>{{ summary.max_date_str }}</strong></div>
+    </article>
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Volumen Comercial Auditado</div>
+      <div class="ct-kpi-val">{{ summary.total_fob }}</div>
+      <div class="ct-kpi-meta">Suma FOB en todos los corredores activos</div>
+    </article>
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Empresas Indexadas</div>
+      <div class="ct-kpi-val">{{ summary.total_prospects }}</div>
+      <div class="ct-kpi-meta">Importadores, exportadores y dadores de carga</div>
+    </article>
+    <article class="ct-kpi-card">
+      <div class="ct-kpi-label">Países en Cobertura</div>
+      <div class="ct-kpi-val">{{ summary.countries_count }}</div>
+      <div class="ct-kpi-meta">{{ corridors|length }} corredores/vías activos en base</div>
+    </article>
+  </section>
+
+  <!-- Formulario de Nueva Ingesta Multi-País -->
+  <section class="ct-adm-panel" style="margin-bottom: 1.25rem;">
+    <h2>📥 Cargar Nueva Sábana Aduanera (.xlsx)</h2>
+    <p class="ct-adm-panel-sub">
+      Seleccioná el país de origen/destino y si querés incluir todas las vías y cargas (recomendado para <strong>Market</strong> y <strong>Supply</strong>) o solo camión completo FTL (<strong>Freight</strong>).
+    </p>
+
+    <form method="POST" action="/admin/ingestas/upload" enctype="multipart/form-data" class="ct-adm-form">
+      <div class="ct-adm-grid-3">
+        <div class="form-group">
+          <label for="ingFile">Archivo Excel Aduanero (.xlsx) *</label>
+          <input type="file" id="ingFile" name="file" accept=".xlsx,.xlsm" class="input-field" required>
+        </div>
+
+        <div class="form-group">
+          <label for="ingFuente">Tipo de Operación</label>
+          <select id="ingFuente" name="fuente" class="select-field">
+            <option value="IMPO">IMPO (Importaciones en destino)</option>
+            <option value="EXPO">EXPO (Exportaciones desde origen)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="ingOrig">País Origen por defecto</label>
+          <select id="ingOrig" name="origin_country" class="select-field">
+            {% for c in countries_catalog %}
+              <option value="{{ c }}" {% if c == 'Argentina' %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="ct-adm-grid-3">
+        <div class="form-group">
+          <label for="ingDest">País Destino por defecto</label>
+          <select id="ingDest" name="destination_country" class="select-field">
+            {% for c in countries_catalog %}
+              <option value="{{ c }}" {% if c == 'Brasil' %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <label class="ct-check-inline">
+          <input type="checkbox" name="road_only">
+          <span>Filtrar solo vía Terrestre / Camión (destildar para incluir Marítimo y Aéreo)</span>
+        </label>
+
+        <label class="ct-check-inline">
+          <input type="checkbox" name="ftl_only">
+          <span>Solo Camión Completo FTL (destildar para incluir LTL y cargas consolidadas)</span>
+        </label>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+        <small style="color:#64748b;">
+          Soporta hoja <code>Detalle</code> o primera hoja del Excel. Los despachos repetidos por <code>Documento/DUA</code> se omiten automáticamente.
+        </small>
+        <button type="submit" class="btn-primary">🚀 Procesar e Ingestar en Base</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Tabla de Corredores y Aduanas ya Ingestadas -->
+  <section class="ct-table-card">
+    <div class="ct-table-meta">
+      <strong>Corredores y Vías Activas en la Base de Datos</strong>
+      <span>{{ corridors|length }} combinaciones cargadas</span>
+    </div>
+    <div tabindex="0" role="region" aria-label="Corredores cargados en base" class="ct-table-wrap">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">Corredor (Origen → Destino)</th>
+            <th scope="col">Operación</th>
+            <th scope="col">Vía de Transporte</th>
+            <th scope="col">Despachos</th>
+            <th scope="col">Volumen FOB</th>
+            <th scope="col">Ventana Histórica</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in corridors %}
+          <tr class="ct-row-main">
+            <th scope="row"><strong>{{ c.origin_country }} → {{ c.destination_country }}</strong></th>
+            <td><span class="ct-badge-soft">{{ c.fuente }}</span></td>
+            <td>{{ c.via }}</td>
+            <td><strong>{{ c.ops }}</strong></td>
+            <td>{{ c.fob_str }}</td>
+            <td class="ct-mono">{{ c.min_dt }} – {{ c.max_dt }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

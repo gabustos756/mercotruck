@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 from datetime import datetime
 
 from app.core.database import get_db
-from app.core.auth import get_current_user_web
+from app.core.auth import get_current_user_web, is_superadmin
 from app.domain.models.user import User
 from app.domain.models.quote_history import QuoteHistory, QuoteStatus
 
@@ -25,8 +25,11 @@ async def render_pipeline_crm(
     current_user: User = Depends(get_current_user_web),
     db: AsyncSession = Depends(get_db)
 ):
-    """Renderiza el Módulo de Embudo Comercial CRM & Asistente de Negociación."""
-    query = select(QuoteHistory).options(selectinload(QuoteHistory.prospect)).order_by(QuoteHistory.created_at.desc())
+    """Renderiza el Módulo de Embudo Comercial CRM & Asistente de Negociación (aislado por company_id)."""
+    query = select(QuoteHistory).options(selectinload(QuoteHistory.prospect))
+    if not is_superadmin(current_user) and current_user.company_id:
+        query = query.where(QuoteHistory.company_id == current_user.company_id)
+    query = query.order_by(QuoteHistory.created_at.desc())
     res = await db.execute(query)
     quotes = res.scalars().all()
 

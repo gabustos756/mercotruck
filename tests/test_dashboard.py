@@ -462,3 +462,144 @@ async def test_multitenant_clients_console_and_self_service():
                 await db.execute(delete(User).where(User.email == test_email))
                 await db.execute(delete(Company).where(Company.id == created_company_id))
                 await db.commit()
+
+
+@pytest.mark.anyio
+async def test_tariff_versioning_temporal_filters_and_multicountry_ingest():
+    import io
+    import openpyxl
+    from sqlalchemy import delete, update
+    from app.etl.pipeline import init_db_tables
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.tariff import MercotruckTariff, TariffVersionBatch
+    from app.domain.models.prospect import Prospect
+    from app.domain.models.shipment import SofttradeShipment
+
+    init_db_tables()
+
+    transport = ASGITransport(app=app)
+    created_batch_id = None
+    test_doc_id = "BR-QA-2026-999888"
+    test_prospect_name = "IMPORTADORA BRASIL QA LTDA"
+
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            # 1. Matías logs in -> tests temporal/seasonal filters & tariff upload by ISO week
+            m_login = await ac.post(
+                "/login",
+                data={"email": "mpalomino@mercotruck.com", "password": "Mercotruck2026!"},
+                follow_redirects=False,
+            )
+            ac.cookies.set(COOKIE_AUTH_NAME, m_login.cookies[COOKIE_AUTH_NAME])
+
+            # Temporal & seasonal filters in /dashboard
+            dash_winter = await ac.get("/dashboard?season=INVIERNO")
+            assert dash_winter.status_code == 200
+            assert "Último dato aduana:" in dash_winter.text
+            assert "Temporada (Estacionalidad)" in dash_winter.text
+            assert "Tarifario a comparar" in dash_winter.text
+
+            # Matías cannot access /admin/ingestas (Superadmin only -> 403)
+            assert (await ac.get("/admin/ingestas", follow_redirects=False)).status_code == 403
+
+            # Upload a new versioned Excel tariff batch (ISO week 49, non-replacing so baseline stays active)
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.append(["Origen", "Destino", "Paso", "Equipo", "Tarifa USD", "Costo USD", "Categoria"])
+            ws.append(["ROSARIO", "CL - SANTIAGO", "LIBERTADORES", "SECO", 2950, 2450, "Aceites"])
+            ws.append(["MENDOZA", "CL - LOS ANDES", "LIBERTADORES", "FRIO", 2100, 1750, "Carnes"])
+            buf = io.BytesIO()
+            wb.save(buf)
+            buf.seek(0)
+
+            up_res = await ac.post(
+                "/tarifas/upload-excel",
+                data={
+                    "valid_from": "2026-12-01",
+                    "valid_to": "2026-12-07",
+                    "period_label": "QA Semana 49 Invierno-Test",
+                    "replace_current": "",
+                    "company_id": "1",
+                },
+                files={"file": ("tarifas_s49.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+                follow_redirects=False,
+            )
+            assert up_res.status_code == 303
+            loc = up_res.headers.get("location", "")
+            assert "batch_id=" in loc
+            created_batch_id = int(loc.split("batch_id=")[1].split("&")[0])
+
+            tar_hist = await ac.get(f"/tarifas/?batch_id={created_batch_id}")
+            assert tar_hist.status_code == 200
+            assert "QA Semana 49 Invierno-Test" in tar_hist.text
+            assert "S49/2026" in tar_hist.text
+
+            # Compare /dashboard against that specific uploaded tariff batch
+            dash_cmp = await ac.get(f"/dashboard?tariff_batch_id={created_batch_id}")
+            assert dash_cmp.status_code == 200
+
+            # 2. Superadmin logs in -> opens /admin/ingestas and uploads a Brasil IMPO Excel
+            sa_login = await ac.post(
+                "/login",
+                data={"email": "admin@crosstrade.com", "password": "ggsolutions123"},
+                follow_redirects=False,
+            )
+            ac.cookies.set(COOKIE_AUTH_NAME, sa_login.cookies[COOKIE_AUTH_NAME])
+
+            ing_page = await ac.get("/admin/ingestas")
+            assert ing_page.status_code == 200
+            assert "Ingestas de Aduanas &amp; Nuevos Países" in ing_page.text
+
+            wb_br = openpyxl.Workbook()
+            ws_br = wb_br.active
+            ws_br.title = "Detalle"
+            ws_br.append([
+                "Documento de Transporte", "Importador", "RUT", "Fecha", "Kgs. Brutos",
+                "Flete U$S", "FOB U$S", "U$S CIF", "Vía Transporte", "Puerto de Embarque",
+                "Puerto de Desembarque", "Aduana", "Transportista", "Mercadería", "Código SACH", "Marca"
+            ])
+            ws_br.append([
+                test_doc_id, test_prospect_name, "12.345.678/0001-99", "2026-10-15", "24500",
+                "2800", "45000", "47800", "CARRETERO-TERRESTRE", "PASO DE LOS LIBRES",
+                "URUGUAIANA", "SAO PAULO", "TRANSPORTE MERCOSUR QA", "ACEITE DE OLIVA VIRGEN", "15091000", "OLIVARES QA"
+            ])
+            buf_br = io.BytesIO()
+            wb_br.save(buf_br)
+            buf_br.seek(0)
+
+            ing_up = await ac.post(
+                "/admin/ingestas/upload",
+                data={
+                    "fuente": "IMPO",
+                    "origin_country": "Argentina",
+                    "destination_country": "Brasil",
+                    "road_only": "on",
+                    "ftl_only": "",
+                },
+                files={"file": ("brasil_impo_qa.xlsx", buf_br.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+                follow_redirects=False,
+            )
+            assert ing_up.status_code == 303
+            assert "1+despachos+nuevos" in ing_up.headers.get("location", "") or "1%20despachos%20nuevos" in ing_up.headers.get("location", "")
+
+            ing_after = await ac.get("/admin/ingestas")
+            assert ing_after.status_code == 200
+            assert "Argentina → Brasil" in ing_after.text
+
+            # Re-uploading same file deduplicates (0 new, 1 skipped)
+            ing_dup = await ac.post(
+                "/admin/ingestas/upload",
+                data={"fuente": "IMPO", "origin_country": "Argentina", "destination_country": "Brasil"},
+                files={"file": ("brasil_impo_qa.xlsx", buf_br.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+                follow_redirects=False,
+            )
+            assert ing_dup.status_code == 303
+            assert "0%20despachos%20nuevos" in ing_dup.headers.get("location", "") or "0+despachos+nuevos" in ing_dup.headers.get("location", "")
+    finally:
+        async with AsyncSessionLocal() as db:
+            if created_batch_id:
+                await db.execute(delete(MercotruckTariff).where(MercotruckTariff.version_batch_id == created_batch_id))
+                await db.execute(delete(TariffVersionBatch).where(TariffVersionBatch.id == created_batch_id))
+            await db.execute(delete(SofttradeShipment).where(SofttradeShipment.document_id == test_doc_id))
+            await db.execute(delete(Prospect).where(Prospect.name == test_prospect_name))
+            await db.commit()

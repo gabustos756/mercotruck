@@ -3784,12 +3784,12 @@ dialog.mp-dialog[open] {
   transition: all 0.15s;
 }
 .ct-ribbon-pill:hover {
-  border-color: var(--ws-accent);
-  background: var(--ws-accent-soft);
+  border-color: var(--ws-accent, #0f766e);
+  background: var(--ws-accent-soft, #f0fdfa);
 }
 .ct-ribbon-pill.active {
-  border-color: var(--ws-accent);
-  background: var(--ws-accent);
+  border-color: var(--ws-accent, #0f766e);
+  background: var(--ws-accent, #0f766e);
   color: #ffffff;
 }
 .ct-ribbon-pill strong {
@@ -3799,7 +3799,7 @@ dialog.mp-dialog[open] {
 .ct-ribbon-pill span {
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--ws-accent-dark);
+  color: var(--ws-accent-dark, #0f766e);
 }
 .ct-ribbon-pill.active span,
 .ct-ribbon-pill.active small {

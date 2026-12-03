@@ -7,23 +7,77 @@
   <div class="page-header-copy">
     <div class="page-eyebrow">
       <span class="live-dot" aria-hidden="true"></span>
-      <span>Tarifario Activo Oficial · Octubre – Actualidad ({{ tariffs|length }} corredores vigentes)</span>
+      {% if selected_batch %}
+        <span>
+          Tarifario Activo Oficial · {{ selected_batch.period_label }}
+          {% if selected_batch.iso_week %} (Semana S{{ "%02d"|format(selected_batch.iso_week) }}/{{ selected_batch.iso_year }}){% endif %}
+          · {{ tariffs|length }} corredores
+        </span>
+      {% else %}
+        <span>Tarifario Activo Oficial · {{ tariffs|length }} corredores vigentes</span>
+      {% endif %}
     </div>
     <h1 class="page-title">Tarifario Maestro de Servicios</h1>
     <p class="page-subtitle">
-      Tarifas activas oficiales de Mercotruck (Prioridad #1 de cotización) por corredor, paso fronterizo y tipo de equipo.
+      Tarifas versionadas por período y semana del año (S1–S53). Subí un nuevo Excel para actualizar las tarifas vigentes conservando todo el historial para comparar temporadas (Invierno / Verano).
     </p>
   </div>
-  <div class="page-header-actions">
-    <button onclick="openCreateTariffModal()" class="btn-primary">
+  <div class="page-header-actions" style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+    {% if can_edit_tariffs %}
+    <button type="button" onclick="openUploadTariffModal()" class="btn-primary" style="background:#0f766e; border-color:#0f766e;">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="12" y1="5" x2="12" y2="19"></line>
-        <line x1="5" y1="12" x2="19" y2="12"></line>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
       </svg>
-      <span>Nueva tarifa propia</span>
+      <span>Subir Excel por Período / Semana</span>
     </button>
+    <button type="button" onclick="openCreateTariffModal()" class="btn-secondary-apple">
+      <span>+ Tarifa manual</span>
+    </button>
+    {% endif %}
   </div>
 </header>
+
+{% if msg %}
+  <div class="ct-toast-ok">✅ {{ msg }}</div>
+{% endif %}
+{% if err %}
+  <div class="ct-toast-err">⚠️ {{ err }}</div>
+{% endif %}
+
+{% if batches %}
+<!-- Versiones / Períodos Históricos del Tarifario -->
+<div class="ct-ribbon-card" style="margin-bottom: 1rem;">
+  <div class="ct-ribbon-head">
+    <span>📅 Historial de Tarifarios por Período / Semana ({{ batches|length }} versión/es):</span>
+    {% if selected_batch and not selected_batch.is_current and can_edit_tariffs %}
+      <form method="POST" action="/tarifas/batches/{{ selected_batch.id }}/activate" style="display:inline;">
+        <button type="submit" class="btn-primary" style="padding: 0.32rem 0.75rem; font-size: 0.76rem;">
+          ★ Activar "{{ selected_batch.period_label }}" como Vigente
+        </button>
+      </form>
+    {% endif %}
+  </div>
+  <div class="ct-ribbon-pills">
+    {% for b in batches %}
+    <a href="/tarifas/?batch_id={{ b.id }}{% if target_company_id %}&company_id={{ target_company_id }}{% endif %}"
+       class="ct-ribbon-pill {% if selected_batch and selected_batch.id == b.id %}active{% endif %}">
+      <strong>
+        {% if b.is_current %}★ {% endif %}{{ b.period_label }}
+      </strong>
+      <span>
+        {% if b.iso_week %}Semana S{{ "%02d"|format(b.iso_week) }}/{{ b.iso_year }} · {% endif %}{{ b.tariffs_count }} rutas
+      </span>
+      <small>
+        Desde {{ b.valid_from.strftime('%d/%m/%Y') }}{% if b.valid_to %} hasta {{ b.valid_to.strftime('%d/%m/%Y') }}{% endif %}
+        · {{ 'VIGENTE' if b.is_current else 'Histórico' }}
+      </small>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 
 <!-- Quick Filter Bar for Tariffs -->
 <div class="filters-bar" style="margin-bottom: 1rem;">
@@ -326,5 +380,99 @@ async function deleteTariff(id) {
     window.location.reload();
   }
 }
+
+function openUploadTariffModal() {
+  const m = document.getElementById('uploadTariffModal');
+  if (m) m.classList.add('active');
+  updateIsoWeekPreview();
+}
+
+function closeUploadTariffModal() {
+  const m = document.getElementById('uploadTariffModal');
+  if (m) m.classList.remove('active');
+}
+
+function getIsoWeek(d) {
+  const dt = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+  return { year: dt.getUTCFullYear(), week: weekNo };
+}
+
+function updateIsoWeekPreview() {
+  const inp = document.getElementById('upValidFrom');
+  const badge = document.getElementById('upIsoWeekBadge');
+  if (!inp || !badge || !inp.value) return;
+  const parts = inp.value.split('-');
+  if (parts.length !== 3) return;
+  const d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+  const iw = getIsoWeek(d);
+  badge.textContent = `Semana ISO S${String(iw.week).padStart(2, '0')} / ${iw.year} (de 52–53 semanas)`;
+}
 </script>
+
+<!-- Modal: Subir Excel de Tarifario por Período / Semana -->
+<div id="uploadTariffModal" class="modal-backdrop">
+  <div class="modal-card" style="max-width: 580px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1rem;">
+      <div>
+        <h2 style="font-size:1.3rem; font-weight:800; margin:0;">📤 Cargar Excel de Tarifas por Período</h2>
+        <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.2rem;">
+          Guardá cada cambio tarifario con su fecha y semana exacta sin perder los tarifarios históricos.
+        </div>
+      </div>
+      <button type="button" onclick="closeUploadTariffModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-muted);">✕</button>
+    </div>
+
+    <form method="POST" action="/tarifas/upload-excel" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:0.85rem;">
+      <input type="hidden" name="company_id" value="{{ target_company_id }}">
+
+      <div class="form-group">
+        <label for="upExcelFile">Archivo Excel (.xlsx) *</label>
+        <input type="file" id="upExcelFile" name="file" accept=".xlsx,.xlsm" class="input-field" required>
+        <small style="color:var(--text-muted); font-size:0.75rem;">
+          Acepta formato oficial Mercotruck (hoja <code>base</code>) o cualquier Excel con columnas <code>Origen</code>, <code>Destino</code>, <code>Tarifa USD</code>, <code>Equipo</code>, <code>Paso</code>.
+        </small>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+        <div class="form-group">
+          <label for="upValidFrom">Vigencia desde (Fecha exacta) *</label>
+          <input type="date" id="upValidFrom" name="valid_from" value="{{ today_iso }}" onchange="updateIsoWeekPreview()" class="input-field" required>
+        </div>
+        <div class="form-group">
+          <label for="upValidTo">Vigencia hasta (Opcional)</label>
+          <input type="date" id="upValidTo" name="valid_to" class="input-field">
+        </div>
+      </div>
+
+      <div id="upIsoWeekBadge" style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; border-radius:8px; padding:0.45rem 0.75rem; font-size:0.8rem; font-weight:700;">
+        Semana ISO S{{ "%02d"|format(current_iso_week) }} / {{ current_iso_year }} (de 52–53 semanas)
+      </div>
+
+      <div class="form-group">
+        <label for="upPeriodLabel">Etiqueta del Período (opcional)</label>
+        <input type="text" id="upPeriodLabel" name="period_label" class="input-field" placeholder="Ej. Temporada Verano S49 · Ajuste Combustible">
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:0.45rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:0.75rem;">
+        <label class="ct-check-inline">
+          <input type="checkbox" name="replace_current" checked>
+          <span><strong>Activar como Tarifario Vigente</strong> (archiva la versión anterior como historial sin borrarla)</span>
+        </label>
+        <label class="ct-check-inline">
+          <input type="checkbox" name="sync_clients">
+          <span>Sincronizar clientes nuevos del Excel a la Cartera Protegida</span>
+        </label>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:0.25rem;">
+        <button type="button" onclick="closeUploadTariffModal()" class="btn-secondary-apple">Cancelar</button>
+        <button type="submit" class="btn-primary">📤 Importar y Guardar Versión</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}

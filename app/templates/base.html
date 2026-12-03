@@ -10,12 +10,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=2.4.1">
+  <link rel="stylesheet" href="/static/css/style.css?v=2.4.2">
   <link rel="icon" type="image/svg+xml" href="/static/images/logo_crosstrade.svg">
   {% if google_maps_api_key %}
     <script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry&loading=async" async defer></script>
   {% endif %}
-  <script src="/static/js/dashboard.js?v=2.4.1" defer></script>
+  <script src="/static/js/dashboard.js?v=2.4.2" defer></script>
 </head>
 <body>
 
@@ -118,6 +118,14 @@
             <rect x="3" y="14" width="7" height="7"></rect>
           </svg>
           <span>Workspaces</span>
+        </a>
+        <a href="/admin/ingestas" class="nav-link {% if request.url.path.startswith('/admin/ingestas') %}active{% endif %}" onclick="closeMobileMenu()">
+          <svg class="nav-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Ingestas</span>
         </a>
         {% endif %}
 

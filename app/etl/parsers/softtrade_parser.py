@@ -65,24 +65,34 @@ def _pick_col(df: pd.DataFrame, candidates: List[str], default_val: str = "") ->
     return pd.Series([default_val] * len(df), index=df.index)
 
 
+def _read_customs_excel(file_path: str) -> pd.DataFrame:
+    """Lee la hoja 'Detalle' si existe, o cae a la primera hoja del Excel (multi-país / multi-aduana)."""
+    xl = pd.ExcelFile(file_path, engine='openpyxl')
+    target_sheet = 'Detalle' if 'Detalle' in xl.sheet_names else xl.sheet_names[0]
+    df = pd.read_excel(xl, sheet_name=target_sheet, dtype=str)
+    df.columns = [str(c).strip() for c in df.columns]
+    return df
+
+
 def parse_softtrade_impo(
     file_path: str,
     road_only: bool = True,
     ftl_only: bool = True,
+    default_origin_country: str = "Argentina",
+    default_destination_country: str = "Chile",
 ) -> List[Dict[str, Any]]:
     """
-    Lee y limpia archivos Softtrade IMPO (Importaciones) rescatando tanto métricas FTL
-    como todas las columnas comerciales CrossTrade (Marca, Variedad, FOB/CIF Unitario,
-    Unidad de Medida, Seguro, Arancel ADV, Acuerdo ALADI, Agente, País de Origen y Vía).
+    Lee y limpia archivos aduaneros IMPO (Importaciones) de cualquier país/aduana rescatando
+    métricas FTL y columnas comerciales CrossTrade (Marca, Variedad, FOB/CIF Unitario,
+    Unidad de Medida, Seguro, Arancel ADV, Acuerdo ALADI, Agente, País Origen/Destino y Vía).
     """
-    df = pd.read_excel(file_path, sheet_name='Detalle', engine='openpyxl', dtype=str)
-    df.columns = [str(c).strip() for c in df.columns]
+    df = _read_customs_excel(file_path)
 
-    df['_via'] = _pick_col(df, ['Vía Transporte', 'Via Transporte'], 'CARRETERO-TERRESTRE').astype(str).str.strip().str.upper()
-    if road_only and 'Vía Transporte' in df.columns:
-        df = df[df['_via'].str.contains('CARRETERO|TERRESTRE|CAMION', regex=True, na=False)].copy()
+    df['_via'] = _pick_col(df, ['Vía Transporte', 'Via Transporte', 'Via', 'Medio Transporte', 'Modo Transporte'], 'CARRETERO-TERRESTRE').astype(str).str.strip().str.upper()
+    if road_only and any(c in df.columns for c in ('Vía Transporte', 'Via Transporte', 'Via', 'Medio Transporte', 'Modo Transporte')):
+        df = df[df['_via'].str.contains('CARRETERO|TERRESTRE|CAMION|RODOVIARIO|TRUCK', regex=True, na=False)].copy()
 
-    df['_emp'] = _pick_col(df, ['Importador', 'Consignatario', 'Empresa'], '').astype(str).str.strip()
+    df['_emp'] = _pick_col(df, ['Importador', 'Consignatario', 'Empresa', 'Razón Social', 'Razon Social', 'Comprador'], '').astype(str).str.strip()
     invalidos = {'', 'nan', 'none', 'no disponible', 'no determinado', 'nd', 'n/d'}
     df = df[~df['_emp'].str.lower().isin(invalidos) & (df['_emp'].str.len() > 2)].copy()
 
@@ -102,13 +112,15 @@ def parse_softtrade_impo(
     df['_variety'] = _pick_col(df, ['Variedad'], '')
     df['_desc_extra'] = _pick_col(df, ['Descripción de Mercadería', 'Descripcion de Mercaderia'], '')
     df['_agent'] = _pick_col(df, ['Agente', 'Despachante'], '')
-    df['_orig_country'] = _pick_col(df, ['País de Origen', 'Pais de Origen'], 'Argentina')
-    df['_dest_country'] = 'Chile'
+    df['_orig_country'] = _pick_col(df, ['País de Origen', 'Pais de Origen', 'País Origen'], default_origin_country or 'Argentina')
+    df['_dest_country'] = _pick_col(df, ['País de Destino', 'Pais de Destino', 'País Destino'], default_destination_country or 'Chile')
     df['_cargo_type'] = _pick_col(df, ['Tipo de Carga'], 'GENERAL')
     df['_pay_terms'] = _pick_col(df, ['Forma de Pago'], '')
-    df['_fecha'] = pd.to_datetime(_pick_col(df, ['Fecha'], ''), errors='coerce').dt.date
+    df['_fecha'] = pd.to_datetime(_pick_col(df, ['Fecha', 'Fecha Oficialización', 'Fecha Embarque'], ''), errors='coerce').dt.date
 
-    doc_series = _pick_col(df, ['Documento de Transporte', 'Documento', 'Ordinal'], '').astype(str).str.strip()
+    doc_series = _pick_col(df, ['Documento de Transporte', 'Documento', 'DUA', 'Despacho', 'Nro Documento', 'Ordinal'], '').astype(str).str.strip()
+    if doc_series.str.lower().isin(invalidos).all():
+        doc_series = pd.Series([f"IMPO-{i+1}" for i in range(len(df))], index=df.index)
     df['_doc'] = doc_series
     df = df[~df['_doc'].str.lower().isin(invalidos)].copy()
 
@@ -262,8 +274,8 @@ def parse_softtrade_impo(
             "fob_usd": fob_val,
             "cif_usd": cif_val,
             "transport_mode": via_str[:60],
-            "origin_country": (_safe_str(row['orig_country']) or "Argentina")[:80],
-            "destination_country": (_safe_str(row['dest_country']) or "Chile")[:80],
+            "origin_country": (_safe_str(row['orig_country']) or default_origin_country or "Argentina")[:80],
+            "destination_country": (_safe_str(row['dest_country']) or default_destination_country or "Chile")[:80],
             "brand_name": clean_brand_name(row['brand']),
             "variety_desc": (" · ".join(x for x in (variety_raw, desc_extra) if x) or None),
             "fob_unit_usd": fob_unit,
@@ -288,20 +300,21 @@ def parse_softtrade_expo(
     file_path: str,
     road_only: bool = True,
     ftl_only: bool = True,
+    default_origin_country: str = "Chile",
+    default_destination_country: str = "Argentina",
 ) -> List[Dict[str, Any]]:
     """
-    Lee y limpia archivos Softtrade EXPO (Exportaciones) rescatando métricas FTL
-    y columnas comerciales CrossTrade (Marca, Variedad, Forma de Pago, Tipo de Carga,
-    FOB/CIF Unitario, Unidad de Medida, País Destino y Vía).
+    Lee y limpia archivos aduaneros EXPO (Exportaciones) de cualquier país/aduana rescatando
+    métricas FTL y columnas comerciales CrossTrade (Marca, Variedad, Forma de Pago, Tipo de Carga,
+    FOB/CIF Unitario, Unidad de Medida, País Origen/Destino y Vía).
     """
-    df = pd.read_excel(file_path, sheet_name='Detalle', engine='openpyxl', dtype=str)
-    df.columns = [str(c).strip() for c in df.columns]
+    df = _read_customs_excel(file_path)
 
-    df['_via'] = _pick_col(df, ['Vía Transporte', 'Via Transporte'], 'CARRETERO-TERRESTRE').astype(str).str.strip().str.upper()
-    if road_only and 'Vía Transporte' in df.columns:
-        df = df[df['_via'].str.contains('CARRETERO|TERRESTRE|CAMION', regex=True, na=False)].copy()
+    df['_via'] = _pick_col(df, ['Vía Transporte', 'Via Transporte', 'Via', 'Medio Transporte', 'Modo Transporte'], 'CARRETERO-TERRESTRE').astype(str).str.strip().str.upper()
+    if road_only and any(c in df.columns for c in ('Vía Transporte', 'Via Transporte', 'Via', 'Medio Transporte', 'Modo Transporte')):
+        df = df[df['_via'].str.contains('CARRETERO|TERRESTRE|CAMION|RODOVIARIO|TRUCK', regex=True, na=False)].copy()
 
-    df['_emp'] = _pick_col(df, ['Exportador', 'Empresa'], '').astype(str).str.strip()
+    df['_emp'] = _pick_col(df, ['Exportador', 'Empresa', 'Razón Social', 'Razon Social', 'Vendedor'], '').astype(str).str.strip()
     invalidos = {'', 'nan', 'none', 'no disponible', 'no determinado', 'nd', 'n/d'}
     df = df[~df['_emp'].str.lower().isin(invalidos) & (df['_emp'].str.len() > 2)].copy()
 
@@ -317,14 +330,17 @@ def parse_softtrade_expo(
     df['_brand'] = _pick_col(df, ['Marca'], '')
     df['_variety'] = _pick_col(df, ['Variedad'], '')
     df['_desc_extra'] = _pick_col(df, ['Descripción de Mercadería', 'Descripcion de Mercaderia'], '')
-    df['_dest_country'] = _pick_col(df, ['País de Destino', 'Pais de Destino'], 'Argentina')
-    df['_orig_country'] = 'Chile'
+    df['_dest_country'] = _pick_col(df, ['País de Destino', 'Pais de Destino', 'País Destino', 'Destino País'], default_destination_country or 'Argentina')
+    df['_orig_country'] = _pick_col(df, ['País de Origen', 'Pais de Origen', 'País Origen'], default_origin_country or 'Chile')
+    df['_doc_col'] = _pick_col(df, ['DUA', 'Documento', 'Nro Documento', 'Despacho', 'Permiso Embarque'], '')
+    if df['_doc_col'].eq('').all():
+        df['_doc_col'] = [f"EXPO-{i+1}" for i in range(len(df))]
     df['_cargo_type'] = _pick_col(df, ['Tipo de Carga'], 'GENERAL')
     df['_pay_terms'] = _pick_col(df, ['Forma de Pago'], '')
-    df['_fecha'] = pd.to_datetime(_pick_col(df, ['Fecha'], ''), errors='coerce').dt.date
-    df['_incoterm'] = _pick_col(df, ['Cláusula VTA.', 'Incoterm'], 'CFR').astype(str).str.strip().str.upper()
+    df['_fecha'] = pd.to_datetime(_pick_col(df, ['Fecha', 'Fecha Oficialización', 'Fecha Embarque'], ''), errors='coerce').dt.date
+    df['_incoterm'] = _pick_col(df, ['Cláusula VTA.', 'Clausula VTA.', 'Incoterm'], 'CFR').astype(str).str.strip().str.upper()
 
-    docs = df.groupby('DUA', as_index=False).agg(
+    docs = df.groupby('_doc_col', as_index=False).agg(
         empresa=('_emp', 'first'),
         transportista=('Empresa Transportista', 'first') if 'Empresa Transportista' in df.columns else ('_emp', lambda _: ''),
         origen_str=('Aduana', 'first') if 'Aduana' in df.columns else ('_emp', lambda _: ''),
@@ -349,10 +365,10 @@ def parse_softtrade_expo(
         pay_terms=('_pay_terms', 'first'),
         fecha=('_fecha', 'max'),
         mercaderia=('Mercadería', 'first') if 'Mercadería' in df.columns else ('_emp', lambda _: ''),
-        sach=('Código SACH', 'first') if 'Código SACH' in df.columns else ('_emp', lambda _: ''),
+        sach=('Código SACH', 'first') if 'Código SACH' in df.columns else ('NCM', 'first') if 'NCM' in df.columns else ('_emp', lambda _: ''),
         item=('item', 'first') if 'item' in df.columns else ('_emp', lambda _: '0'),
         incoterm=('_incoterm', 'first'),
-    ).rename(columns={'DUA': 'documento'})
+    ).rename(columns={'_doc_col': 'documento'})
 
     shipments = []
     for _, row in docs.iterrows():
@@ -425,8 +441,8 @@ def parse_softtrade_expo(
             "fob_usd": fob_val,
             "cif_usd": cif_val,
             "transport_mode": via_str[:60],
-            "origin_country": (_safe_str(row['orig_country']) or "Chile")[:80],
-            "destination_country": (_safe_str(row['dest_country']) or "Argentina")[:80],
+            "origin_country": (_safe_str(row['orig_country']) or default_origin_country or "Chile")[:80],
+            "destination_country": (_safe_str(row['dest_country']) or default_destination_country or "Argentina")[:80],
             "brand_name": clean_brand_name(row['brand']),
             "variety_desc": (" · ".join(x for x in (variety_raw, desc_extra) if x) or None),
             "fob_unit_usd": fob_unit,

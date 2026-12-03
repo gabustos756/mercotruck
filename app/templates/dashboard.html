@@ -20,6 +20,11 @@
       {% else %}
         <span>Motor de Precisión FTL · Tarifario Activo Vigente</span>
       {% endif %}
+      {% if stats.max_data_date_str and stats.max_data_date_str != '—' %}
+        <span class="client-shield-pill" style="background:#f1f5f9; color:#334155; border-color:#cbd5e1;" title="Fecha del último despacho aduanero cargado en base (contemplar desfase aduanero habitual de ~60 días)">
+          📅 Último dato aduana: {{ stats.max_data_date_str }}
+        </span>
+      {% endif %}
       {% if show_mercotruck_shield %}
         {% if filters.client_filter == 'NO_CLIENTES' and stats.excluded_clients_count %}
           <span class="client-shield-pill" title="Se ocultan automáticamente los clientes activos del Tarifario Oficial para evitar cuentas pisadas">
@@ -70,7 +75,7 @@
         Ambas
       </a>
     </div>
-    <a href="/api/v1/prospects/export/csv?client_filter={{ filters.client_filter }}&fuente={{ filters.fuente }}" class="btn-secondary-apple">
+    <a href="/api/v1/prospects/export/csv?client_filter={{ filters.client_filter }}&fuente={{ filters.fuente }}&equipment={{ filters.equipment }}&category={{ filters.category|urlencode }}&origin={{ filters.origin|urlencode }}&destination={{ filters.destination|urlencode }}&search={{ filters.search|urlencode }}" class="btn-secondary-apple">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
         <polyline points="7 10 12 15 17 10"></polyline>
@@ -254,6 +259,44 @@
   </div>
 
   <div class="form-group">
+    <label for="filterSeason">Temporada (Estacionalidad)</label>
+    <select id="filterSeason" name="season" class="select-field">
+      <option value="TODAS" {% if filters.season == 'TODAS' %}selected{% endif %}>Todo el año</option>
+      <option value="INVIERNO" {% if filters.season == 'INVIERNO' %}selected{% endif %}>❄️ Invierno (May–Sep)</option>
+      <option value="VERANO" {% if filters.season == 'VERANO' %}selected{% endif %}>☀️ Verano (Oct–Abr)</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="filterMonth">Mes histórico</label>
+    <select id="filterMonth" name="period_month" class="select-field">
+      <option value="TODOS" {% if filters.period_month == 'TODOS' %}selected{% endif %}>Todos los meses</option>
+      {% for ym in available_months %}
+        <option value="{{ ym }}" {% if filters.period_month == ym %}selected{% endif %}>{{ ym }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="filterIsoWeek">Semana ISO (1–53)</label>
+    <input type="number" id="filterIsoWeek" name="iso_week" value="{{ filters.iso_week }}" min="1" max="53" placeholder="Ej. 36" class="input-field">
+  </div>
+
+  {% if tariff_batches %}
+  <div class="form-group">
+    <label for="filterTariffBatch">Tarifario a comparar</label>
+    <select id="filterTariffBatch" name="tariff_batch_id" class="select-field">
+      <option value="">★ Vigente actual</option>
+      {% for b in tariff_batches %}
+        <option value="{{ b.id }}" {% if filters.tariff_batch_id == (b.id|string) %}selected{% endif %}>
+          {% if b.is_current %}★ {% endif %}{{ b.period_label }}{% if b.iso_week %} (S{{ "%02d"|format(b.iso_week) }}){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+
+  <div class="form-group">
     <label for="filterMinTrucks">Mín. camiones</label>
     <input type="number" id="filterMinTrucks" name="min_trucks" value="{{ filters.min_trucks }}" min="1" class="input-field">
   </div>
@@ -262,7 +305,7 @@
     <button type="submit" class="btn-primary">
       Buscar clientes
     </button>
-    {% if filters.search or filters.origin or filters.destination or filters.product or filters.category != 'TODAS' or filters.equipment != 'TODOS' or filters.fuente != 'TODAS' or filters.match != 'TODOS' or filters.client_filter != 'NO_CLIENTES' or filters.min_trucks > 1 %}
+    {% if filters.search or filters.origin or filters.destination or filters.product or filters.category != 'TODAS' or filters.equipment != 'TODOS' or filters.fuente != 'TODAS' or filters.match != 'TODOS' or filters.client_filter != 'NO_CLIENTES' or filters.min_trucks > 1 or filters.season != 'TODAS' or filters.period_month != 'TODOS' or filters.iso_week or filters.tariff_batch_id %}
       <a href="/dashboard" class="btn-ghost-reset" title="Limpiar filtros">
         Limpiar
       </a>

@@ -93,6 +93,12 @@ def init_db_tables():
         ("companies", "rules_json", "TEXT DEFAULT '{}'"),
         ("commercial_interactions", "company_id", "INTEGER REFERENCES companies(id) ON DELETE CASCADE"),
         ("prospect_contacts", "company_id", "INTEGER REFERENCES companies(id) ON DELETE CASCADE"),
+        ("mercotruck_tariffs", "version_batch_id", "INTEGER REFERENCES tariff_version_batches(id) ON DELETE SET NULL"),
+        ("mercotruck_tariffs", "valid_from", "DATE"),
+        ("mercotruck_tariffs", "valid_to", "DATE"),
+        ("mercotruck_tariffs", "iso_week", "INTEGER"),
+        ("mercotruck_tariffs", "period_label", "VARCHAR(120)"),
+        ("mercotruck_tariffs", "is_current", "BOOLEAN DEFAULT TRUE"),
     ]
     for tbl, col, col_type in migrations:
         try:
@@ -104,13 +110,90 @@ def init_db_tables():
     db = SyncSessionLocal()
     try:
         create_default_users(db)
-        if os.path.exists(DEFAULT_TARIFARIO_ACTIVO_PATH):
+        from app.domain.models.tariff import TariffVersionBatch
+        has_uploaded_batches = db.query(TariffVersionBatch).filter(TariffVersionBatch.company_id == 1).count()
+        if os.path.exists(DEFAULT_TARIFARIO_ACTIVO_PATH) and has_uploaded_batches == 0:
             sync_active_tariffs_and_clients(db, DEFAULT_TARIFARIO_ACTIVO_PATH)
+        # Asegurar lote inicial de historial para las tarifas base de Mercotruck si aún no tienen version_batch_id
+        ensure_initial_tariff_batch(db, company_id=1)
     except Exception as e:
         db.rollback()
         logger.warning(f"No se pudo asegurar usuarios/tarifario activo por defecto: {e}")
     finally:
         db.close()
+
+
+def ensure_initial_tariff_batch(db: Session, company_id: int = 1):
+    """Asegura que las tarifas activas existentes de una empresa queden agrupadas en un lote histórico inicial."""
+    from datetime import date as _date
+    from app.domain.models.tariff import TariffVersionBatch
+
+    existing_batch = (
+        db.query(TariffVersionBatch)
+        .filter(TariffVersionBatch.company_id == company_id)
+        .order_by(TariffVersionBatch.id.asc())
+        .first()
+    )
+    orphan_tariffs = (
+        db.query(MercotruckTariff)
+        .filter(
+            (MercotruckTariff.company_id == company_id) | (MercotruckTariff.company_id.is_(None)),
+            MercotruckTariff.version_batch_id.is_(None),
+            MercotruckTariff.is_active == True,
+        )
+        .all()
+    )
+    if orphan_tariffs:
+        if not existing_batch:
+            base_date = _date(2025, 10, 1)
+            iso_y, iso_w, _ = base_date.isocalendar()
+            existing_batch = TariffVersionBatch(
+                company_id=company_id,
+                period_label="Octubre – Actualidad (Base Oficial)",
+                valid_from=base_date,
+                valid_to=None,
+                iso_week=iso_w,
+                iso_year=iso_y,
+                source_filename="Tarifario Activo Octubre - Actualidad.xlsx",
+                tariffs_count=len(orphan_tariffs),
+                is_current=True,
+                notes="Tarifario inicial sincronizado automáticamente.",
+            )
+            db.add(existing_batch)
+            db.flush()
+        for t in orphan_tariffs:
+            if t.company_id is None:
+                t.company_id = company_id
+            t.version_batch_id = existing_batch.id
+            t.valid_from = t.valid_from or existing_batch.valid_from
+            t.iso_week = t.iso_week or existing_batch.iso_week
+            t.period_label = t.period_label or existing_batch.period_label
+            if t.is_current is None:
+                t.is_current = existing_batch.is_current
+        db.flush()
+
+    # Sincronizar contadores reales y asegurar que siempre haya al menos 1 lote vigente si existen lotes
+    all_batches = (
+        db.query(TariffVersionBatch)
+        .filter(TariffVersionBatch.company_id == company_id)
+        .order_by(TariffVersionBatch.valid_from.desc(), TariffVersionBatch.id.desc())
+        .all()
+    )
+    if all_batches:
+        has_current = any(b.is_current for b in all_batches)
+        if not has_current:
+            latest = all_batches[0]
+            latest.is_current = True
+            db.query(MercotruckTariff).filter(
+                MercotruckTariff.version_batch_id == latest.id
+            ).update({"is_current": True}, synchronize_session=False)
+        for b in all_batches:
+            b.tariffs_count = (
+                db.query(MercotruckTariff)
+                .filter(MercotruckTariff.version_batch_id == b.id, MercotruckTariff.is_active == True)
+                .count()
+            )
+        db.commit()
 
 
 def sync_active_tariffs_and_clients(

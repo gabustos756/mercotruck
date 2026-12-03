@@ -404,3 +404,120 @@ def parse_tarifario_activo_excel(
         "client_routes": client_routes,
     }
 
+
+
+def parse_uploaded_tariff_excel(file_path: str, company_id: int = 1) -> Dict[str, Any]:
+    """
+    Parser flexible para archivos Excel de tarifas cargados por cualquier cliente de Freight.
+    Detecta automáticamente:
+      A) Formato oficial Mercotruck (hoja 'base' o 6 columnas: Cliente, Mercadería, Origen, Paso, Destino, Tarifa USD).
+      B) Formato genérico por encabezados (Origen, Destino, Paso, Equipo, Tarifa/Venta, Costo, Categoría/Mercadería).
+    """
+    if not os.path.exists(file_path):
+        return {"active_clients": [], "tariffs": [], "format": "empty"}
+
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    ws = wb["base"] if "base" in wb.sheetnames else wb[wb.sheetnames[0]]
+
+    headers = [_strip_accents_upper(ws.cell(1, c).value or "") for c in range(1, min(ws.max_column, 20) + 1)]
+    has_merco_shape = (
+        "base" in wb.sheetnames
+        or (len(headers) >= 6 and ("CLIENTE" in headers[0] or "MERCAD" in headers[1]) and ("ORIGEN" in headers[2] or "DESTINO" in headers[4]))
+    )
+    wb.close()
+
+    if has_merco_shape:
+        parsed = parse_tarifario_activo_excel(file_path)
+        for t in parsed["tariffs"]:
+            t["company_id"] = company_id
+        parsed["format"] = "mercotruck_oficial"
+        return parsed
+
+    # Formato genérico por nombres de columna
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    ws = wb[wb.sheetnames[0]]
+    col_map: Dict[str, int] = {}
+    for c_idx in range(1, min(ws.max_column, 25) + 1):
+        h = _strip_accents_upper(ws.cell(1, c_idx).value or "")
+        if not h:
+            continue
+        if "ORIGEN" in h and "origin" not in col_map:
+            col_map["origin"] = c_idx
+        elif "DESTIN" in h and "destination" not in col_map:
+            col_map["destination"] = c_idx
+        elif ("PASO" in h or "FRONTER" in h or "ADUANA" in h) and "border" not in col_map:
+            col_map["border"] = c_idx
+        elif ("EQUIP" in h or "CAMION" in h or "UNIDAD" in h or "TIPO" in h) and "equipment" not in col_map:
+            col_map["equipment"] = c_idx
+        elif ("VENTA" in h or "TARIFA" in h or "PRECIO" in h or "FLETE" in h) and "COSTO" not in h and "sale" not in col_map:
+            col_map["sale"] = c_idx
+        elif ("COSTO" in h or "FLETERO" in h) and "cost" not in col_map:
+            col_map["cost"] = c_idx
+        elif ("CATEG" in h or "MERCAD" in h or "CARGA" in h) and "category" not in col_map:
+            col_map["category"] = c_idx
+        elif "CLIENTE" in h and "client" not in col_map:
+            col_map["client"] = c_idx
+
+    tariffs: List[Dict[str, Any]] = []
+    active_clients: Set[str] = set()
+    truck_labels = {
+        "FRIO": "Furgón Refrigerado (Cargado)",
+        "IMO": "Semirremolque IMO (Cargado)",
+        "SECO": "Semirremolque Seco (Cargado)",
+    }
+
+    if "origin" in col_map and "destination" in col_map and "sale" in col_map:
+        for r_idx in range(2, ws.max_row + 1):
+            orig_raw = str(ws.cell(r_idx, col_map["origin"]).value or "").strip()
+            dest_raw = str(ws.cell(r_idx, col_map["destination"]).value or "").strip()
+            sale_usd = parse_tarifario_price_usd(ws.cell(r_idx, col_map["sale"]).value)
+            if not orig_raw or not dest_raw or sale_usd <= 0:
+                continue
+
+            if "client" in col_map:
+                cl = str(ws.cell(r_idx, col_map["client"]).value or "").strip()
+                if cl:
+                    active_clients.add(cl)
+
+            cost_usd = parse_tarifario_price_usd(ws.cell(r_idx, col_map["cost"]).value) if "cost" in col_map else 0.0
+            if cost_usd <= 0:
+                cost_usd = round(sale_usd * 0.85, 2)
+
+            cat_raw = str(ws.cell(r_idx, col_map["category"]).value or "Carga General").strip() if "category" in col_map else "Carga General"
+            eq_raw = _strip_accents_upper(ws.cell(r_idx, col_map["equipment"]).value or "") if "equipment" in col_map else ""
+            if "FRIO" in eq_raw or "REFRIG" in eq_raw:
+                eq = "FRIO"
+            elif "IMO" in eq_raw or "PELIGR" in eq_raw:
+                eq = "IMO"
+            elif "SECO" in eq_raw or "GENERAL" in eq_raw:
+                eq = "SECO"
+            else:
+                eq = PricingEngine.classify_equipment(merchandise_desc=cat_raw, category=categorizar_mercaderia(cat_raw))
+
+            paso_raw = str(ws.cell(r_idx, col_map["border"]).value or "LIBERTADORES").strip() if "border" in col_map else "LIBERTADORES"
+            co = get_coords(orig_raw)
+            cd = get_coords(dest_raw)
+
+            tariffs.append({
+                "company_id": company_id,
+                "origin": format_tariff_location(orig_raw),
+                "destination": format_tariff_location(dest_raw),
+                "border_crossing": normalize_border_name(paso_raw),
+                "category": cat_raw[:100],
+                "truck_type": truck_labels.get(eq, "Semirremolque Seco (Cargado)"),
+                "equipment_type": eq,
+                "sale_price_usd": round(sale_usd, 2),
+                "estimated_carrier_cost_usd": round(cost_usd, 2),
+                "is_active": True,
+                "origin_lat": co[0],
+                "origin_lon": co[1],
+                "dest_lat": cd[0],
+                "dest_lon": cd[1],
+            })
+
+    wb.close()
+    return {
+        "active_clients": sorted(active_clients),
+        "tariffs": tariffs,
+        "format": "generico",
+    }

@@ -294,10 +294,51 @@ COORDS = {
     'BRA - PORTO ALEGRE': (-30.033, -51.230),
     'BRA - RIO DE JANEIRO': (-22.906, -43.173),
     'BRA - CAXIAS DO SUL': (-29.168, -51.179),
+    'BRA - SAO PAULO': (-23.550, -46.633),
+    'BRA - SÃO PAULO': (-23.550, -46.633),
+    'SAO PAULO': (-23.550, -46.633),
+    'BRA - CAMPINAS': (-22.905, -47.060),
+    'BRA - CURITIBA': (-25.429, -49.271),
+    'CURITIBA': (-25.429, -49.271),
+    'BRA - PORTO ALEGRE': (-30.034, -51.217),
+    'PORTO ALEGRE': (-30.034, -51.217),
+    'BRA - SANTOS': (-23.960, -46.333),
+    'SANTOS': (-23.960, -46.333),
+    'BRA - URUGUAIANA': (-29.755, -57.088),
+    'URUGUAIANA': (-29.755, -57.088),
+    'BRA - SAO BORJA': (-28.660, -56.004),
+    'BRA - FOZ DO IGUACU': (-25.516, -54.585),
+    'FOZ DE IGUAZU': (-25.516, -54.585),
+    'BRA - JOINVILLE': (-26.304, -48.848),
+    'BRA - ITAJAI': (-26.907, -48.661),
+    'BRA - BLUMENAU': (-26.919, -49.066),
+    'BRA - BELO HORIZONTE': (-19.916, -43.934),
+    'BRA - PARANAGUA': (-25.516, -48.509),
     'UY - URUGUAY': (-32.522, -55.765),
     'UY - MONTEVIDEO': (-34.901, -56.165),
+    'MONTEVIDEO': (-34.901, -56.165),
+    'UY - FRAY BENTOS': (-33.116, -58.300),
+    'UY - PAYSANDU': (-32.317, -58.083),
+    'UY - NUEVA PALMIRA': (-33.866, -58.416),
+    'UY - COLONIA': (-34.462, -57.840),
     'PY - PARAGUAY': (-23.442, -58.444),
+    'PY - ASUNCION': (-25.263, -57.575),
+    'ASUNCION': (-25.263, -57.575),
+    'ASUNCIÓN': (-25.263, -57.575),
+    'PY - CIUDAD DEL ESTE': (-25.509, -54.611),
+    'CIUDAD DEL ESTE': (-25.509, -54.611),
+    'PY - ENCARNACION': (-27.330, -55.866),
+    'ENCARNACION': (-27.330, -55.866),
+    'PY - VILLETA': (-25.508, -57.562),
+    'PY - JOSE FALCON': (-25.258, -57.711),
+    'PY - SAN LORENZO': (-25.339, -57.508),
     'PY - CAPITAN MIRANDA': (-27.201, -55.811),
+    'PE - LIMA': (-12.046, -77.042),
+    'PE - CALLAO': (-12.056, -77.118),
+    'PE - AREQUIPA': (-16.409, -71.537),
+    'BO - SANTA CRUZ': (-17.783, -63.182),
+    'BO - LA PAZ': (-16.489, -68.119),
+    'BO - COCHABAMBA': (-17.389, -66.156),
 }
 
 # Lista pre-ordenada por especificidad (más largas primero)
@@ -341,7 +382,17 @@ def pasos_coinciden(paso1: str, paso2: str) -> bool:
     lib = ("LIBERTADORES", "LOS LIBERTADORES", "CRISTO REDENTOR")
     if p1 in lib and p2 in lib:
         return True
-    if ("JAMA" in p1 and "JAMA" in p2) or ("PINO HACHADO" in p1 and "PINO HACHADO" in p2) or ("SAMORE" in p1 and "SAMORE" in p2) or ("ENCARNACION" in p1 and "ENCARNACION" in p2):
+    if (
+        ("JAMA" in p1 and "JAMA" in p2)
+        or ("PINO HACHADO" in p1 and "PINO HACHADO" in p2)
+        or ("SAMORE" in p1 and "SAMORE" in p2)
+        or ("ENCARNACION" in p1 and "ENCARNACION" in p2)
+        or (("LIBRES" in p1 or "URUGUAIANA" in p1) and ("LIBRES" in p2 or "URUGUAIANA" in p2))
+        or (("SANTO TOME" in p1 or "SAO BORJA" in p1) and ("SANTO TOME" in p2 or "SAO BORJA" in p2))
+        or (("IGUAZU" in p1 or "IGUACU" in p1) and ("IGUAZU" in p2 or "IGUACU" in p2))
+        or (("CLORINDA" in p1 or "FALCON" in p1) and ("CLORINDA" in p2 or "FALCON" in p2))
+        or (("FRAY BENTOS" in p1 or "GUALEGUAYCHU" in p1) and ("FRAY BENTOS" in p2 or "GUALEGUAYCHU" in p2))
+    ):
         return True
     return p1 in p2 or p2 in p1
 

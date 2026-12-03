@@ -6,7 +6,7 @@ from app.domain.models.prospect import Prospect, ProspectStatus, ProspectFuente
 from app.domain.models.contact import ProspectContact
 from app.domain.models.shipment import SofttradeShipment
 from app.domain.models.route import MercotruckRoute
-from app.domain.models.tariff import MercotruckTariff
+from app.domain.models.tariff import MercotruckTariff, TariffVersionBatch
 from app.domain.models.carrier_cost import CarrierCostMatrix
 from app.domain.models.quote_history import QuoteHistory, QuoteStatus
 from app.domain.models.backhaul import BackhaulOpportunity
@@ -34,6 +34,7 @@ __all__ = [
     "SofttradeShipment",
     "MercotruckRoute",
     "MercotruckTariff",
+    "TariffVersionBatch",
     "CarrierCostMatrix",
     "QuoteHistory",
     "QuoteStatus",

@@ -18,7 +18,7 @@ from app.domain.models.user import User
 from app.domain.models.prospect import Prospect
 from app.domain.models.shipment import SofttradeShipment
 from app.domain.models.route import MercotruckRoute
-from app.domain.models.tariff import MercotruckTariff
+from app.domain.models.tariff import MercotruckTariff, TariffVersionBatch
 from app.domain.models.client_master_profile import ClientMasterProfile
 from app.domain.services.matching_engine import MatchingEngine
 from app.domain.services.pricing_engine import PricingEngine
@@ -123,7 +123,12 @@ async def get_cached_routes_and_tariffs(db: AsyncSession):
             for r in routes_res.scalars().all()
         ]
 
-        tariffs_res = await db.execute(select(MercotruckTariff).where(MercotruckTariff.is_active == True))
+        tariffs_res = await db.execute(
+            select(MercotruckTariff).where(
+                MercotruckTariff.is_active == True,
+                (MercotruckTariff.is_current == True) | (MercotruckTariff.is_current.is_(None)),
+            )
+        )
         _TARIFFS_CACHE = [
             {
                 "id": t.id,
@@ -263,6 +268,7 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
             total_cif_usd = 0.0
             total_gross_kg = 0.0
             ship_dates_list: List[date] = []
+            period_buckets: List[tuple] = []
             last_date = p.last_shipment_date
             recalc_total_trucks = 0
 
@@ -313,6 +319,14 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                 # Recalcular camiones respetando el tope estricto de 28.500 kg brutos con pallets incluidos (~27.000 kg netos)
                 cam = max(1, PricingEngine.calculate_trucks(kg, 28500.0, bultos=bultos))
                 recalc_total_trucks += cam
+                if s.shipment_date:
+                    s_ym = s.shipment_date.strftime("%Y-%m")
+                    s_iw = s.shipment_date.isocalendar()[1]
+                    s_season = "INVIERNO" if s.shipment_date.month in (5, 6, 7, 8, 9) else "VERANO"
+                    s_fpt = float(s.freight_per_truck_usd or 0.0)
+                    if s_fpt <= 0 and flete > 0:
+                        s_fpt = flete / cam
+                    period_buckets.append((s.shipment_date.isoformat(), s_ym, s_iw, s_season, cam, s_fpt))
                 raw_cam = round(flete / cam, 2) if (cam > 0 and flete > 0) else (getattr(s, "raw_freight_per_truck_usd", None) or 0.0)
                 s_orig = normalize_city_display(s.real_origin_city or s.origin_str or ("SANTIAGO" if fuente_val == "EXPO" else "ROSARIO"))
                 s_dest = normalize_city_display(s.real_destination_city or s.destination_str or ("MENDOZA" if fuente_val == "EXPO" else "SANTIAGO"))
@@ -836,6 +850,8 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                 "ruta_merc": match_res.get("ruta_merc", mercaterias_list[0]),
                 "dias_inactivo": dias_inactivo,
                 "last_date_str": last_date.strftime("%d/%m/%Y") if last_date else "—",
+                "last_date_iso": last_date.isoformat() if last_date else "",
+                "period_buckets": period_buckets,
                 "recency_color": recency_color,
                 "docs": docs_list[:10],
                 "docs_count": p.total_shipments or len(docs_list),
@@ -897,6 +913,12 @@ async def render_dashboard(
     match: Optional[str] = Query(None),
     vertical: Optional[str] = Query(None),
     client_filter: Optional[str] = Query(None),
+    season: Optional[str] = Query("TODAS"),
+    period_month: Optional[str] = Query("TODOS"),
+    iso_week: Optional[str] = Query(None),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    tariff_batch_id: Optional[str] = Query(None),
     min_trucks: int = Query(1, ge=1),
     truck_capacity_kg: float = Query(28500.0, gt=0),
     page: int = Query(1, ge=1),
@@ -934,6 +956,74 @@ async def render_dashboard(
     s_status = status.strip() if isinstance(status, str) and status.strip() and status != "TODOS" else None
     s_country = country.upper().strip() if isinstance(country, str) and country.strip() and country.upper() != "TODOS" else None
     s_match = match.upper().strip() if isinstance(match, str) and match.strip() and match.upper() != "TODOS" else None
+    s_season = (season or "TODAS").upper().strip()
+    if s_season not in ("TODAS", "INVIERNO", "VERANO"):
+        s_season = "TODAS"
+    s_month = (period_month or "TODOS").strip()
+    if s_month == "TODOS":
+        s_month = ""
+    s_iso_week = None
+    if iso_week and str(iso_week).strip().isdigit():
+        wk_val = int(str(iso_week).strip())
+        if 1 <= wk_val <= 53:
+            s_iso_week = wk_val
+    s_date_from = (date_from or "").strip()
+    s_date_to = (date_to or "").strip()
+    has_temporal_filter = bool(s_season != "TODAS" or s_month or s_iso_week or s_date_from or s_date_to)
+
+    # Cargar versiones históricas de tarifarios del cliente para selector comparativo
+    target_cid = int(current_user.company_id or 1)
+    batches_res = await db.execute(
+        select(TariffVersionBatch)
+        .where(TariffVersionBatch.company_id == target_cid)
+        .order_by(TariffVersionBatch.is_current.desc(), TariffVersionBatch.valid_from.desc(), TariffVersionBatch.id.desc())
+    )
+    tariff_batches = batches_res.scalars().all()
+
+    selected_batch_tariffs = None
+    s_batch_id_int = None
+    if tariff_batch_id and str(tariff_batch_id).strip().isdigit():
+        s_batch_id_int = int(str(tariff_batch_id).strip())
+        b_tariffs_res = await db.execute(
+            select(MercotruckTariff).where(
+                MercotruckTariff.version_batch_id == s_batch_id_int,
+                MercotruckTariff.is_active == True,
+            )
+        )
+        selected_batch_tariffs = [
+            {
+                "id": t.id,
+                "origin": t.origin,
+                "destination": t.destination,
+                "border_crossing": t.border_crossing,
+                "category": t.category,
+                "equipment_type": getattr(t, "equipment_type", None) or "SECO",
+                "sale_price_usd": t.sale_price_usd,
+                "estimated_carrier_cost_usd": t.estimated_carrier_cost_usd,
+                "origin_lat": t.origin_lat,
+                "origin_lon": t.origin_lon,
+                "dest_lat": t.dest_lat,
+                "dest_lon": t.dest_lon,
+            }
+            for t in b_tariffs_res.scalars().all()
+        ]
+    routes_for_batch = _ROUTES_CACHE if selected_batch_tariffs is not None else []
+
+    # Fecha máxima de datos aduaneros y meses disponibles (transparencia desfase ~60 días)
+    all_months_set = set()
+    max_data_iso = ""
+    for x in all_evaluated:
+        for b_iso, b_ym, _, _, _, _ in x.get("period_buckets", []):
+            all_months_set.add(b_ym)
+            if b_iso > max_data_iso:
+                max_data_iso = b_iso
+    available_months = sorted(all_months_set, reverse=True)
+    max_data_date_str = "—"
+    if max_data_iso:
+        try:
+            max_data_date_str = date.fromisoformat(max_data_iso).strftime("%d/%m/%Y")
+        except ValueError:
+            max_data_date_str = max_data_iso
 
     if not show_mercotruck_shield:
         # Asesor comercial CrossTrade ve el 100% del mercado sin exponer ni filtrar clientes privados de Mercotruck
@@ -1019,17 +1109,66 @@ async def render_dashboard(
         ):
             continue
 
-        filtered.append(item)
-        if item["match_type"] == "EXACTO":
+        row_item = item
+        if has_temporal_filter or selected_batch_tariffs is not None:
+            row_item = dict(item)
+            if has_temporal_filter:
+                matched_cams = 0
+                matched_fpts = []
+                for b_iso, b_ym, b_iw, b_sea, b_cam, b_fpt in item.get("period_buckets", []):
+                    if s_season != "TODAS" and b_sea != s_season:
+                        continue
+                    if s_month and b_ym != s_month:
+                        continue
+                    if s_iso_week and b_iw != s_iso_week:
+                        continue
+                    if s_date_from and b_iso < s_date_from:
+                        continue
+                    if s_date_to and b_iso > s_date_to:
+                        continue
+                    matched_cams += b_cam
+                    if 350.0 <= b_fpt <= 15000.0:
+                        matched_fpts.append(b_fpt)
+                if matched_cams < min_trucks:
+                    continue
+                row_item["total_trucks"] = matched_cams
+                if matched_fpts:
+                    sf = sorted(matched_fpts)
+                    med_fpt = round(sf[len(sf) // 2], 0)
+                    row_item["avg_freight_per_truck_usd"] = med_fpt
+                    row_item["comp_price_str"] = f"U$S {format_int_es(med_fpt)}"
+            if selected_batch_tariffs is not None:
+                m_alt = MatchingEngine.match_shipment_to_routes_and_tariffs(
+                    shipment_origin_lat=row_item.get("origin_lat"),
+                    shipment_origin_lon=row_item.get("origin_lon"),
+                    shipment_dest_lat=row_item.get("dest_lat"),
+                    shipment_dest_lon=row_item.get("dest_lon"),
+                    shipment_border_crossing=row_item.get("border_crossing"),
+                    shipment_category=row_item.get("category"),
+                    routes=routes_for_batch,
+                    tariffs=selected_batch_tariffs,
+                    shipment_equipment=row_item.get("equipment_type", "SECO"),
+                )
+                row_item["mercotruck_price"] = round(m_alt.get("mercotruck_price", row_item.get("mercotruck_price", 0)) or 0, 0)
+                row_item["mercotruck_cost"] = round(m_alt.get("mercotruck_cost", row_item.get("mercotruck_cost", 0)) or 0, 0)
+                row_item["match_type"] = m_alt.get("match_type", row_item["match_type"])
+            # Recalcular margen y ahorro para la ventana / versión elegida
+            unit_profit = max(0.0, float(row_item.get("mercotruck_price", 0) or 0) - float(row_item.get("mercotruck_cost", 0) or 0))
+            row_item["estimated_profit"] = round(unit_profit * row_item["total_trucks"], 0)
+            unit_sav = max(0.0, float(row_item.get("avg_freight_per_truck_usd", 0) or 0) - float(row_item.get("mercotruck_price", 0) or 0))
+            row_item["monthly_savings"] = round(unit_sav * row_item["total_trucks"], 0)
+
+        filtered.append(row_item)
+        if row_item["match_type"] == "EXACTO":
             exact_count += 1
         else:
             near_count += 1
-        total_savings_usd += item["monthly_savings"]
-        total_profit_usd += item.get("estimated_profit", 0)
-        total_trucks_all += item["total_trucks"]
-        total_freight_all += item["avg_freight_per_truck_usd"] * item["total_trucks"]
-        total_fob_all += item.get("total_fob_usd", 0.0)
-        total_tons_all += item.get("total_tons", 0.0)
+        total_savings_usd += row_item["monthly_savings"]
+        total_profit_usd += row_item.get("estimated_profit", 0)
+        total_trucks_all += row_item["total_trucks"]
+        total_freight_all += row_item["avg_freight_per_truck_usd"] * row_item["total_trucks"]
+        total_fob_all += row_item.get("total_fob_usd", 0.0)
+        total_tons_all += row_item.get("total_tons", 0.0)
 
     if s_vertical in ("V1_ALIMENTOS", "V2_INDUSTRIA"):
         filtered.sort(key=lambda x: (-x.get("total_fob_usd", 0.0), -x["total_trucks"]))
@@ -1088,12 +1227,15 @@ async def render_dashboard(
                 "v2_count": format_int_es(v2_count),
                 "v2_fob_str": format_compact_usd(v2_fob_total),
                 "v3_count": format_int_es(v3_count),
+                "max_data_date_str": max_data_date_str,
             },
             "categories": categories,
             "distinct_origins": distinct_origins,
             "distinct_destinations": distinct_destinations,
             "distinct_products": distinct_products,
             "distinct_companies": distinct_companies,
+            "available_months": available_months,
+            "tariff_batches": tariff_batches,
             "filters": {
                 "search": search or "",
                 "origin": origin or "",
@@ -1107,6 +1249,12 @@ async def render_dashboard(
                 "match": match or "TODOS",
                 "vertical": s_vertical,
                 "client_filter": s_client_filter,
+                "season": s_season,
+                "period_month": period_month or "TODOS",
+                "iso_week": str(s_iso_week) if s_iso_week else "",
+                "date_from": s_date_from,
+                "date_to": s_date_to,
+                "tariff_batch_id": str(s_batch_id_int) if s_batch_id_int else "",
                 "min_trucks": min_trucks,
                 "truck_capacity_kg": 28500.0,
             },
