@@ -91,6 +91,13 @@ class PricingEngine:
 
         return "SECO"
 
+    @staticmethod
+    def _is_ar_cl_corridor(origin_country: Optional[str], destination_country: Optional[str]) -> bool:
+        if not origin_country and not destination_country:
+            return True
+        pair = {c.strip().lower() for c in (origin_country, destination_country) if c and c.strip()}
+        return bool(pair) and pair <= {"argentina", "chile"}
+
     @classmethod
     def evaluate_ftl_shipment(
         cls,
@@ -99,11 +106,13 @@ class PricingEngine:
         freight_total_usd: float = 0.0,
         fuente: str = "IMPO",
         pallet_mode: str = "AUTO",
+        origin_country: Optional[str] = None,
+        destination_country: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Evalúa si un CRT/DUA corresponde a carga FTL (camión completo),
+        Evalúa si un CRT/DUA/Despacho corresponde a carga FTL (camión completo),
         descarta LTL/camionetas (Regla 1), calcula camiones reales (Reglas 2, 3 y 4)
-        y valida el rango de flete por camión.
+        y valida el rango de flete por camión según el corredor (Argentina<->Chile vs Mercosur).
         """
         try:
             kg = float(gross_weight_kg or 0.0)
@@ -122,23 +131,58 @@ class PricingEngine:
 
         fuente_u = (fuente or "IMPO").strip().upper()
         mode_u = (pallet_mode or "AUTO").strip().upper()
+        is_ar_cl = cls._is_ar_cl_corridor(origin_country, destination_country)
 
         # --- REGLA 1: Exclusión total de LTL (Consolidados y Camionetas) ---
-        min_doc_freight = 1400.0 if fuente_u == "IMPO" else 950.0
-        if kg <= 0 or flete < min_doc_freight:
-            return {
-                "is_ftl": False,
-                "exclude_reason": "LTL_FLETE_BAJO",
-                "trucks_count": 0,
-                "raw_freight_per_truck_usd": 0.0,
-                "stowage_type": "EXCLUIDO LTL",
-                "calc_log": "Excluido por flete consolidado (LTL)",
-            }
+        if is_ar_cl:
+            min_doc_freight = 1400.0 if fuente_u == "IMPO" else 950.0
+            if kg <= 0 or flete < min_doc_freight:
+                return {
+                    "is_ftl": False,
+                    "exclude_reason": "LTL_FLETE_BAJO",
+                    "trucks_count": 0,
+                    "raw_freight_per_truck_usd": 0.0,
+                    "stowage_type": "EXCLUIDO LTL",
+                    "calc_log": "Excluido por flete consolidado (LTL)",
+                }
+        else:
+            # Corredores Mercosur (ej. Argentina <-> Paraguay / Brasil / Uruguay):
+            # - Tramos cortos frontera (Clorinda/Posadas -> Asunción/Encarnación) arrancan en ~USD 650 IMPO / USD 500 EXPO.
+            # - En EXPO FOB (ej. 50% de Paraguay EXPO Maquila/Bananas), Aduana declara Flete = 0 en camiones completos >= 12 tn.
+            if kg <= 0:
+                return {
+                    "is_ftl": False,
+                    "exclude_reason": "LTL_PESO_CERO",
+                    "trucks_count": 0,
+                    "raw_freight_per_truck_usd": 0.0,
+                    "stowage_type": "EXCLUIDO LTL",
+                    "calc_log": "Excluido por peso 0",
+                }
+            min_doc_freight = 650.0 if fuente_u == "IMPO" else 500.0
+            if flete > 0 and flete < min_doc_freight:
+                return {
+                    "is_ftl": False,
+                    "exclude_reason": "LTL_FLETE_BAJO",
+                    "trucks_count": 0,
+                    "raw_freight_per_truck_usd": 0.0,
+                    "stowage_type": "EXCLUIDO LTL",
+                    "calc_log": "Excluido por flete consolidado (LTL)",
+                }
+            if flete <= 0 and fuente_u == "IMPO" and kg < 15000.0:
+                return {
+                    "is_ftl": False,
+                    "exclude_reason": "LTL_SIN_FLETE_PESO_BAJO",
+                    "trucks_count": 0,
+                    "raw_freight_per_truck_usd": 0.0,
+                    "stowage_type": "EXCLUIDO LTL",
+                    "calc_log": "Excluido por carga parcial sin flete declarado",
+                }
 
         if fuente_u == "IMPO":
             # Excepción volumétrica FTL: entre 8.500 y 14.000 kg pero ocupando bodega completa (>=22 pallets o >=500 cajas)
             is_volumetric_ftl = kg >= 8500.0 and (b >= 22 or b >= 500)
-            if kg < 14000.0 and not is_volumetric_ftl:
+            min_impo_kg = 14000.0 if is_ar_cl else 12000.0
+            if kg < min_impo_kg and not is_volumetric_ftl:
                 if (b > 0 and b < 20) or kg < 11000.0:
                     return {
                         "is_ftl": False,
@@ -149,7 +193,7 @@ class PricingEngine:
                         "calc_log": "Excluido por peso/bultos de carga parcial (LTL)",
                     }
         else:
-            # EXPO (Chile -> Arg): sin columna numérica de bultos, piso físico FTL de 12.000 kg
+            # EXPO: sin columna numérica de bultos, piso físico FTL de 12.000 kg
             if kg < 12000.0:
                 return {
                     "is_ftl": False,
@@ -247,20 +291,33 @@ class PricingEngine:
                         f"→ <span class='cr'>{trucks} cam</span> (~{plts_cam:g} plts/cam)"
                     )
 
-        raw_per_truck = round(flete / trucks, 2)
+        raw_per_truck = round(flete / trucks, 2) if flete > 0 else 0.0
 
         # --- Filtro de cordura POR CAMIÓN (rescata CRTs multi-camión > U$S 8.000) ---
-        min_truck_usd = 1100.0 if fuente_u == "IMPO" else 850.0
-        max_truck_usd = 6800.0
-        if raw_per_truck < min_truck_usd or raw_per_truck > max_truck_usd:
-            return {
-                "is_ftl": False,
-                "exclude_reason": "OUTLIER_FLETE_POR_CAMION",
-                "trucks_count": trucks,
-                "raw_freight_per_truck_usd": raw_per_truck,
-                "stowage_type": stowage_type,
-                "calc_log": calc_log,
-            }
+        if is_ar_cl:
+            min_truck_usd = 1100.0 if fuente_u == "IMPO" else 850.0
+            max_truck_usd = 6800.0
+            if raw_per_truck < min_truck_usd or raw_per_truck > max_truck_usd:
+                return {
+                    "is_ftl": False,
+                    "exclude_reason": "OUTLIER_FLETE_POR_CAMION",
+                    "trucks_count": trucks,
+                    "raw_freight_per_truck_usd": raw_per_truck,
+                    "stowage_type": stowage_type,
+                    "calc_log": calc_log,
+                }
+        elif flete > 0:
+            min_truck_usd = 500.0 if fuente_u == "IMPO" else 450.0
+            max_truck_usd = 6800.0
+            if raw_per_truck < min_truck_usd or raw_per_truck > max_truck_usd:
+                return {
+                    "is_ftl": False,
+                    "exclude_reason": "OUTLIER_FLETE_POR_CAMION",
+                    "trucks_count": trucks,
+                    "raw_freight_per_truck_usd": raw_per_truck,
+                    "stowage_type": stowage_type,
+                    "calc_log": calc_log,
+                }
 
         return {
             "is_ftl": True,
@@ -278,11 +335,13 @@ class PricingEngine:
         incoterm: str = "",
         origin_str: str = "",
         fuente: str = "IMPO",
+        origin_country: Optional[str] = None,
+        destination_country: Optional[str] = None,
     ) -> float:
         """
         Calibra el flete aduanero por camión hacia el valor puerta-a-puerta real pagado por el cliente.
         Validado contra los 928 CRTs propios de Mercotruck en aduana (CYS/OTRO reflejan tarifa real 1:1;
-        solo cláusulas EXW/FCA/FOB de larga distancia con flete truncado a frontera reciben ajuste de tramo chileno).
+        solo cláusulas EXW/FCA/FOB de larga distancia hacia Chile reciben ajuste de tramo chileno).
         """
         raw = float(raw_freight_per_truck_usd or 0.0)
         if raw <= 0:
@@ -291,7 +350,11 @@ class PricingEngine:
         inc = (incoterm or "").strip().upper()
         orig = (origin_str or "").strip().upper()
 
-        if (fuente or "IMPO").upper() == "IMPO" and inc in ("EXW", "FCA", "FOB"):
+        if (
+            cls._is_ar_cl_corridor(origin_country, destination_country)
+            and (fuente or "IMPO").upper() == "IMPO"
+            and inc in ("EXW", "FCA", "FOB")
+        ):
             is_short_cuyo = any(c in orig for c in ("MENDOZA", "SAN JUAN", "SAN LUIS", "LUJAN DE CUYO"))
             if not is_short_cuyo and raw < 1850.0:
                 return round(min(raw + 450.0, 2450.0), 2)

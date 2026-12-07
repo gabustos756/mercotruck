@@ -50,6 +50,7 @@ _LAST_CACHE_TIME: float = 0.0
 
 _EVALUATED_PROSPECTS_CACHE: List[Dict[str, Any]] = []
 _LAST_EVAL_CACHE_TIME: float = 0.0
+_EVAL_INGEST_VER: int = -1
 
 
 def format_int_es(val: float) -> str:
@@ -72,9 +73,10 @@ def format_compact_usd(val: float) -> str:
 
 
 def clear_evaluated_prospects_cache():
-    global _EVALUATED_PROSPECTS_CACHE, _LAST_EVAL_CACHE_TIME, _ROUTES_CACHE, _TARIFFS_CACHE, _LAST_CACHE_TIME
+    global _EVALUATED_PROSPECTS_CACHE, _LAST_EVAL_CACHE_TIME, _ROUTES_CACHE, _TARIFFS_CACHE, _LAST_CACHE_TIME, _EVAL_INGEST_VER
     _EVALUATED_PROSPECTS_CACHE.clear()
     _LAST_EVAL_CACHE_TIME = 0.0
+    _EVAL_INGEST_VER = -1
     _ROUTES_CACHE.clear()
     _TARIFFS_CACHE.clear()
     _LAST_CACHE_TIME = 0.0
@@ -151,9 +153,11 @@ async def get_cached_routes_and_tariffs(db: AsyncSession):
 
 
 async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool = False):
-    global _EVALUATED_PROSPECTS_CACHE, _LAST_EVAL_CACHE_TIME
+    global _EVALUATED_PROSPECTS_CACHE, _LAST_EVAL_CACHE_TIME, _EVAL_INGEST_VER
+    from app.etl.ingestion_service import get_latest_ingest_version
     now = time.time()
-    if not _EVALUATED_PROSPECTS_CACHE or force_reload or (now - _LAST_EVAL_CACHE_TIME > _CACHE_TTL):
+    latest_ver = await get_latest_ingest_version(db)
+    if not _EVALUATED_PROSPECTS_CACHE or force_reload or latest_ver != _EVAL_INGEST_VER or (now - _LAST_EVAL_CACHE_TIME > _CACHE_TTL):
         routes, tariffs = await get_cached_routes_and_tariffs(db)
 
         # Cargar Padrón Fijo ClientMasterProfile
@@ -208,9 +212,15 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
         prospects_res = await db.execute(select(Prospect).order_by(Prospect.total_trucks.desc()))
         prospects = prospects_res.scalars().all()
 
-        # Cargar el 100% de los despachos FTL para no recortar transportistas secundarios, rutas ni ventanas históricas
+        # Cargar el 100% de los despachos FTL del corredor Argentina <-> Chile (aislando LTL y otros países como Paraguay/Brasil)
         ship_res = await db.execute(
-            select(SofttradeShipment).order_by(SofttradeShipment.shipment_date.desc())
+            select(SofttradeShipment)
+            .where(
+                (SofttradeShipment.is_ftl == True) | (SofttradeShipment.is_ftl.is_(None)),
+                (SofttradeShipment.origin_country.is_(None)) | (SofttradeShipment.origin_country.in_(["Argentina", "Chile"])),
+                (SofttradeShipment.destination_country.is_(None)) | (SofttradeShipment.destination_country.in_(["Argentina", "Chile"])),
+            )
+            .order_by(SofttradeShipment.shipment_date.desc())
         )
         all_shipments = ship_res.scalars().all()
 
@@ -242,7 +252,9 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
         for p in prospects:
             comp_price = p.avg_freight_per_truck_usd or 0.0
             ships = prospect_shipments.get(p.id, [])
-            first_ship = ships[0] if ships else None
+            if not ships:
+                continue
+            first_ship = ships[0]
             fuente_val = p.fuente.value if hasattr(p.fuente, "value") else str(p.fuente)
 
             orig_name = "ROSARIO"
@@ -893,6 +905,7 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
 
         _EVALUATED_PROSPECTS_CACHE = items
         _LAST_EVAL_CACHE_TIME = now
+        _EVAL_INGEST_VER = latest_ver
 
     return _EVALUATED_PROSPECTS_CACHE
 

@@ -322,15 +322,37 @@ COORDS = {
     'UY - NUEVA PALMIRA': (-33.866, -58.416),
     'UY - COLONIA': (-34.462, -57.840),
     'PY - PARAGUAY': (-23.442, -58.444),
+    'PARAGUAY': (-25.263, -57.575),
     'PY - ASUNCION': (-25.263, -57.575),
     'ASUNCION': (-25.263, -57.575),
     'ASUNCIÓN': (-25.263, -57.575),
     'PY - CIUDAD DEL ESTE': (-25.509, -54.611),
     'CIUDAD DEL ESTE': (-25.509, -54.611),
+    'TER. DE CARGAS KM.12': (-25.512, -54.718),
+    'ZA FRCA GLOBAL': (-25.515, -54.705),
     'PY - ENCARNACION': (-27.330, -55.866),
     'ENCARNACION': (-27.330, -55.866),
+    'ENCARNACIÓN': (-27.330, -55.866),
     'PY - VILLETA': (-25.508, -57.562),
+    'VILLETA': (-25.508, -57.562),
+    'TERPORT - VILLETA': (-25.508, -57.562),
+    'TERPORT': (-25.492, -57.568),
     'PY - JOSE FALCON': (-25.258, -57.711),
+    'JOSE FALCON': (-25.258, -57.711),
+    'JOSÉ FALCÓN': (-25.258, -57.711),
+    'CLORINDA': (-25.283, -57.722),
+    'ITA ENRAMADA': (-25.351, -57.643),
+    'ITÁ ENRAMADA': (-25.351, -57.643),
+    'PUERTO SECO BOREAL': (-25.214, -57.558),
+    'PUERTOS Y ESTIBAJES': (-25.276, -57.642),
+    'SOLUCION LOGISTICA': (-25.228, -57.548),
+    'EMPEDRIL S.A.': (-25.242, -57.561),
+    'PAKSA': (-25.291, -57.628),
+    'CODESA': (-25.235, -57.552),
+    'CAACUPEMI': (-25.209, -57.567),
+    'PTO SEGURO FLUVIAL': (-25.498, -57.566),
+    'CHACOI': (-25.246, -57.638),
+    'CAMPESTRE S.A.': (-25.318, -57.535),
     'PY - SAN LORENZO': (-25.339, -57.508),
     'PY - CAPITAN MIRANDA': (-27.201, -55.811),
     'PE - LIMA': (-12.046, -77.042),
@@ -395,6 +417,21 @@ def pasos_coinciden(paso1: str, paso2: str) -> bool:
     ):
         return True
     return p1 in p2 or p2 in p1
+
+def resolve_paraguay_border_crossing(aduana: str) -> str:
+    """Mapea aduanas y puertos secos paraguayos al paso fronterizo físico con Argentina."""
+    u = _norm_geo(aduana)
+    if not u:
+        return "CLORINDA / JOSÉ FALCÓN"
+    if "ENCARNACION" in u or "CAPITAN MIRANDA" in u or "ITAPUA" in u:
+        return "POSADAS / ENCARNACIÓN"
+    if "CIUDAD DEL ESTE" in u or "KM.12" in u or "KM 12" in u or "FRCA" in u or "ALTO PARANA" in u:
+        return "IGUAZÚ / CIUDAD DEL ESTE"
+    if "ITA ENRAMADA" in u:
+        return "CLORINDA / ITÁ ENRAMADA"
+    # José Falcón, Puerto Seco Boreal, Empedril, Solución Logística, Puertos y Estibajes, PAKSA, CODESA, Caacupemí, Villeta, Chaco'i
+    return "CLORINDA / JOSÉ FALCÓN"
+
 
 def get_coords(name: str):
     """Resuelve coordenadas (lat, lon) priorizando formato estructurado 'PAIS - PROVINCIA - CIUDAD' y sin sesgo de provincia."""

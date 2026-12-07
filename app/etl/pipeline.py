@@ -18,6 +18,7 @@ from app.domain.models.prospect_geo_intel import ProspectGeoIntel
 from app.domain.models.company import Company
 from app.domain.models.truck import CompanyTruck
 from app.domain.models.demo_request import DemoRequest
+from app.domain.models.ingest_job import IngestJob
 from app.domain.services.entity_linker import clean_company_name, clean_tax_id, infer_shipment_route, is_chilean_city
 from app.domain.services.pricing_engine import PricingEngine
 from app.etl.parsers.historico_parser import parse_historico_excel
@@ -106,6 +107,33 @@ def init_db_tables():
                 conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS {col} {col_type}"))
         except Exception as e:
             logger.debug(f"Column {col} on {tbl} add skip: {e}")
+
+    # Índices compuestos para consultas multi-país y desduplicación rápida en PostgreSQL
+    composite_indexes = [
+        "CREATE INDEX IF NOT EXISTS idx_shipments_corridor_date ON softtrade_shipments (origin_country, destination_country, shipment_date)",
+        "CREATE INDEX IF NOT EXISTS idx_shipments_fuente_doc ON softtrade_shipments (fuente, document_id)",
+        "CREATE INDEX IF NOT EXISTS idx_shipments_ftl_corridor ON softtrade_shipments (is_ftl, origin_country, destination_country)",
+    ]
+    for idx_sql in composite_indexes:
+        try:
+            with sync_engine.begin() as conn:
+                conn.execute(text(idx_sql))
+        except Exception as e:
+            logger.debug(f"Index create skip: {e}")
+
+    # Backfill limpio de países nulos en despachos legacy Argentina <-> Chile
+    try:
+        with sync_engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE softtrade_shipments SET origin_country = 'Argentina', destination_country = 'Chile' "
+                "WHERE origin_country IS NULL AND fuente = 'IMPO'"
+            ))
+            conn.execute(text(
+                "UPDATE softtrade_shipments SET origin_country = 'Chile', destination_country = 'Argentina' "
+                "WHERE origin_country IS NULL AND fuente = 'EXPO'"
+            ))
+    except Exception as e:
+        logger.debug(f"Legacy country backfill skip: {e}")
 
     db = SyncSessionLocal()
     try:

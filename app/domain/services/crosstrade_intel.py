@@ -24,12 +24,14 @@ from app.domain.services.merchandise_service import (
 _CT_INDEX_CACHE: Dict[str, Any] = {}
 _CT_INDEX_TIME: float = 0.0
 _CT_INDEX_TTL: float = 3600.0
+_CT_INGEST_VER: int = -1
 
 
 def clear_crosstrade_index_cache():
-    global _CT_INDEX_CACHE, _CT_INDEX_TIME
+    global _CT_INDEX_CACHE, _CT_INDEX_TIME, _CT_INGEST_VER
     _CT_INDEX_CACHE = {}
     _CT_INDEX_TIME = 0.0
+    _CT_INGEST_VER = -1
 
 
 def _fmt_usd_compact(val: float) -> str:
@@ -47,9 +49,11 @@ def _fmt_int_es(val: float) -> str:
 
 async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> Dict[str, Any]:
     """Construye y cachea el índice comercial CrossTrade desde softtrade_shipments + prospects."""
-    global _CT_INDEX_CACHE, _CT_INDEX_TIME
+    global _CT_INDEX_CACHE, _CT_INDEX_TIME, _CT_INGEST_VER
+    from app.etl.ingestion_service import get_latest_ingest_version
     now = time.time()
-    if _CT_INDEX_CACHE and not force_reload and (now - _CT_INDEX_TIME < _CT_INDEX_TTL):
+    latest_ver = await get_latest_ingest_version(db)
+    if _CT_INDEX_CACHE and not force_reload and latest_ver == _CT_INGEST_VER and (now - _CT_INDEX_TIME < _CT_INDEX_TTL):
         return _CT_INDEX_CACHE
 
     p_res = await db.execute(select(Prospect))
@@ -402,6 +406,7 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
         },
     }
     _CT_INDEX_TIME = now
+    _CT_INGEST_VER = latest_ver
     return _CT_INDEX_CACHE
 
 

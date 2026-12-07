@@ -1,10 +1,14 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey, Text, Index
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 class SofttradeShipment(Base):
     __tablename__ = "softtrade_shipments"
+    __table_args__ = (
+        Index("idx_shipments_corridor_date", "origin_country", "destination_country", "shipment_date"),
+        Index("idx_shipments_fuente_doc", "fuente", "document_id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     prospect_id = Column(Integer, ForeignKey("prospects.id", ondelete="CASCADE"), nullable=False, index=True)

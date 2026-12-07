@@ -602,4 +602,6 @@ async def test_tariff_versioning_temporal_filters_and_multicountry_ingest():
                 await db.execute(delete(TariffVersionBatch).where(TariffVersionBatch.id == created_batch_id))
             await db.execute(delete(SofttradeShipment).where(SofttradeShipment.document_id == test_doc_id))
             await db.execute(delete(Prospect).where(Prospect.name == test_prospect_name))
+            from app.domain.models.ingest_job import IngestJob
+            await db.execute(delete(IngestJob).where(IngestJob.filename == "brasil_impo_qa.xlsx"))
             await db.commit()

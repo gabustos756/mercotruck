@@ -30,12 +30,14 @@ from app.domain.services.merchandise_service import (
 _WS_ROWS_CACHE: List[Dict[str, Any]] = []
 _WS_CACHE_TIME: float = 0.0
 _WS_CACHE_TTL: float = 3600.0
+_WS_INGEST_VER: int = -1
 
 
 def clear_crosstrade_workspace_cache():
-    global _WS_ROWS_CACHE, _WS_CACHE_TIME
+    global _WS_ROWS_CACHE, _WS_CACHE_TIME, _WS_INGEST_VER
     _WS_ROWS_CACHE = []
     _WS_CACHE_TIME = 0.0
+    _WS_INGEST_VER = -1
 
 
 def _clean_mojibake(val: str) -> str:
@@ -120,9 +122,11 @@ def _freight_payer_info(incoterm: str, fuente: str) -> Dict[str, str]:
 
 
 async def _load_workspace_rows(db: AsyncSession, force_reload: bool = False) -> List[Dict[str, Any]]:
-    global _WS_ROWS_CACHE, _WS_CACHE_TIME
+    global _WS_ROWS_CACHE, _WS_CACHE_TIME, _WS_INGEST_VER
+    from app.etl.ingestion_service import get_latest_ingest_version
     now = time.time()
-    if _WS_ROWS_CACHE and not force_reload and (now - _WS_CACHE_TIME < _WS_CACHE_TTL):
+    latest_ver = await get_latest_ingest_version(db)
+    if _WS_ROWS_CACHE and not force_reload and latest_ver == _WS_INGEST_VER and (now - _WS_CACHE_TIME < _WS_CACHE_TTL):
         return _WS_ROWS_CACHE
 
     p_res = await db.execute(select(Prospect))
@@ -194,6 +198,7 @@ async def _load_workspace_rows(db: AsyncSession, force_reload: bool = False) -> 
                 fob_kg = u_fob
                 cif_kg = cif / kg if cif >= fob else (fob + freight) / kg
 
+        corridor_str = f"{orig_country} → {dest_country}"
         search_blob = " ".join([
             (p.name or "").lower(),
             (p.trade_name or "").lower(),
@@ -207,6 +212,8 @@ async def _load_workspace_rows(db: AsyncSession, force_reload: bool = False) -> 
             agent.lower(),
             orig_city.lower(),
             dest_city.lower(),
+            orig_country.lower(),
+            dest_country.lower(),
         ])
 
         rows.append({
@@ -250,11 +257,13 @@ async def _load_workspace_rows(db: AsyncSession, force_reload: bool = False) -> 
             "border": (s.border_crossing or "").strip().upper(),
             "orig_country": orig_country,
             "dest_country": dest_country,
+            "corridor": corridor_str,
             "search": search_blob,
         })
 
     _WS_ROWS_CACHE = rows
     _WS_CACHE_TIME = now
+    _WS_INGEST_VER = latest_ver
     return _WS_ROWS_CACHE
 
 
@@ -289,6 +298,7 @@ def _filter_base_rows(
     rows: List[Dict[str, Any]],
     fuente: str = "TODAS",
     category: str = "TODAS",
+    corridor: str = "TODOS",
     q: str = "",
     brand: str = "",
     sach: str = "",
@@ -297,15 +307,17 @@ def _filter_base_rows(
 ) -> List[Dict[str, Any]]:
     f_up = (fuente or "TODAS").upper().strip()
     cat_clean = (category or "TODAS").strip()
+    corr_clean = (corridor or "TODOS").strip()
     q_low = (q or "").strip().lower()
     b_up = (brand or "").strip().upper()
     s_clean = (sach or "").strip()
     eq_up = (equipment or "TODOS").upper().strip()
 
-    # Apply product's natural vertical only when no explicit category or search narrows it down
+    # Apply product's natural vertical only when no explicit category, corridor or search narrows it down
     apply_default_vert = bool(
         default_vertical
         and cat_clean in ("", "TODAS")
+        and corr_clean in ("", "TODOS")
         and not q_low
         and not b_up
         and not s_clean
@@ -315,6 +327,9 @@ def _filter_base_rows(
     for r in rows:
         if f_up in ("IMPO", "EXPO") and r["fuente"] != f_up:
             continue
+        if corr_clean and corr_clean.upper() != "TODOS":
+            if r["corridor"].lower() != corr_clean.lower():
+                continue
         if cat_clean and cat_clean != "TODAS":
             if r["category"].lower() != cat_clean.lower():
                 continue
@@ -342,6 +357,7 @@ async def build_market_workspace(
     *,
     objective: str = "captar_compradores",
     category: str = "TODAS",
+    corridor: str = "TODOS",
     q: str = "",
     brand: str = "",
     fuente: str = "TODAS",
@@ -354,19 +370,23 @@ async def build_market_workspace(
     all_rows = await _load_workspace_rows(db)
     target_val = _parse_float(target_price)
 
+    corridor_counts: Counter = Counter()
     # All categories for selector (V1 prioritized at top)
     cat_fob: Counter = Counter()
     for r in all_rows:
         cat_fob[r["category"]] += r["fob"]
+        corridor_counts[r["corridor"]] += 1
     all_categories = sorted(
         cat_fob.keys(),
         key=lambda c: (0 if c in VERTICAL_1_ALIMENTOS_CATEGORIES else 1, -cat_fob[c]),
     )
+    all_corridors = [c for c, _ in corridor_counts.most_common()]
 
     filtered = _filter_base_rows(
         all_rows,
         fuente=fuente,
         category=category,
+        corridor=corridor,
         q=q,
         brand=brand,
         default_vertical="V1_ALIMENTOS",
@@ -619,8 +639,10 @@ async def build_market_workspace(
         "total_pages": total_pages,
         "top_brands": top_brands,
         "categories": all_categories,
+        "corridors": all_corridors,
         "filters": {
             "category": category or "TODAS",
+            "corridor": corridor or "TODOS",
             "q": q or "",
             "brand": brand or "",
             "fuente": fuente or "TODAS",
@@ -651,6 +673,7 @@ async def build_supply_workspace(
     *,
     objective: str = "bajar_costos",
     category: str = "TODAS",
+    corridor: str = "TODOS",
     q: str = "",
     sach: str = "",
     fuente: str = "TODAS",
@@ -665,18 +688,22 @@ async def build_supply_workspace(
     all_rows = await _load_workspace_rows(db)
     target_val = _parse_float(target_price)  # USD / ton CIF
 
+    corridor_counts: Counter = Counter()
     cat_fob: Counter = Counter()
     for r in all_rows:
         cat_fob[r["category"]] += r["fob"]
+        corridor_counts[r["corridor"]] += 1
     all_categories = sorted(
         cat_fob.keys(),
         key=lambda c: (0 if c in VERTICAL_2_INDUSTRIA_CATEGORIES else 1, -cat_fob[c]),
     )
+    all_corridors = [c for c, _ in corridor_counts.most_common()]
 
     filtered = _filter_base_rows(
         all_rows,
         fuente=fuente,
         category=category,
+        corridor=corridor,
         q=q,
         sach=sach,
         equipment=equipment,
@@ -952,8 +979,10 @@ async def build_supply_workspace(
         "total_pages": total_pages,
         "top_sachs": top_sachs,
         "categories": all_categories,
+        "corridors": all_corridors,
         "filters": {
             "category": category or "TODAS",
+            "corridor": corridor or "TODOS",
             "q": q or "",
             "sach": sach or "",
             "fuente": fuente or "TODAS",
@@ -988,6 +1017,7 @@ async def build_freight_workspace(
     *,
     objective: str = "dadores_ftl",
     category: str = "TODAS",
+    corridor: str = "TODOS",
     q: str = "",
     fuente: str = "TODAS",
     equipment: str = "TODOS",
@@ -1002,11 +1032,14 @@ async def build_freight_workspace(
     all_rows = await _load_workspace_rows(db)
     target_val = _parse_float(target_price)  # USD / truck
 
+    corridor_counts: Counter = Counter()
     cat_trucks: Counter = Counter()
     for r in all_rows:
         if r["is_ftl"]:
             cat_trucks[r["category"]] += r["trucks"]
+            corridor_counts[r["corridor"]] += r["trucks"]
     all_categories = [c for c, _ in cat_trucks.most_common()]
+    all_corridors = [c for c, _ in corridor_counts.most_common()]
 
     # Only FTL road freight rows for CrossTrade Freight
     ftl_rows = [r for r in all_rows if r["is_ftl"] and r["trucks"] > 0]
@@ -1014,6 +1047,7 @@ async def build_freight_workspace(
         ftl_rows,
         fuente=fuente,
         category=category,
+        corridor=corridor,
         q=q,
         equipment=equipment,
         default_vertical=None,
@@ -1243,7 +1277,7 @@ async def build_freight_workspace(
 
     objective_labels = {
         "dadores_ftl": "Captar Dadores de Carga FTL",
-        "retornos_backhaul": "Conseguir Cargas de Retorno (Chile → Arg)",
+        "retornos_backhaul": "Conseguir Cargas de Retorno (EXPO)",
         "cargas_especiales": "Flota Especializada (Frío / IMO)",
     }
 
@@ -1259,8 +1293,10 @@ async def build_freight_workspace(
         "total_pages": total_pages,
         "top_lanes": top_lanes,
         "categories": all_categories,
+        "corridors": all_corridors,
         "filters": {
             "category": category or "TODAS",
+            "corridor": corridor or "TODOS",
             "q": q or "",
             "fuente": fuente or "TODAS",
             "equipment": equipment or "TODOS",

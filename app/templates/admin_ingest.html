@@ -9,7 +9,7 @@
       <div class="ct-adm-eyebrow">CROSSTRADE SUPERADMIN · MOTOR DE INGESTA MULTI-PAÍS</div>
       <h1 class="ct-adm-title">Ingestas de Aduanas &amp; Nuevos Países</h1>
       <p class="ct-adm-sub">
-        Subí archivos Excel aduaneros de cualquier corredor (<strong>Brasil, Paraguay, Uruguay, Perú, Chile, Argentina</strong>) y vía de transporte. La plataforma desduplica automáticamente y refresca los 3 productos al instante.
+        Subí archivos Excel aduaneros de cualquier corredor (<strong>Brasil, Paraguay, Uruguay, Perú, Chile, Argentina</strong>). El motor autodetecta la hoja <code>Parámetros</code>, procesa en segundo plano sin timeouts y refresca los 3 productos al finalizar.
       </p>
     </div>
   </header>
@@ -20,6 +20,27 @@
   {% if err %}
     <div class="ct-toast-err">⚠️ {{ err }}</div>
   {% endif %}
+
+  <!-- Banner de Progreso en Vivo (Background Job) -->
+  <section id="ingestLiveCard" class="ct-adm-panel" style="margin-bottom: 1.25rem; display: {{ 'block' if active_job else 'none' }}; border-left: 4px solid #0284c7;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.65rem;">
+      <div>
+        <strong id="liveJobTitle" style="font-size:1rem; color:#0f172a;">
+          {% if active_job %}Procesando #{{ active_job.id }} · {{ active_job.filename }}{% else %}Procesando ingesta...{% endif %}
+        </strong>
+        <div id="liveJobSub" style="font-size:0.84rem; color:#475569; margin-top:0.15rem;">
+          {% if active_job %}{{ active_job.stage_message }}{% endif %}
+        </div>
+      </div>
+      <span id="liveJobBadge" class="ct-badge-soft">
+        {% if active_job %}{{ active_job.status }} · {{ active_job.progress_pct }}%{% else %}QUEUED · 0%{% endif %}
+      </span>
+    </div>
+    <div style="width:100%; height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-bottom:0.65rem;">
+      <div id="liveJobBar" style="height:100%; width:{{ active_job.progress_pct if active_job else 0 }}%; background:linear-gradient(90deg, #0284c7, #10b981); transition:width 0.35s ease;"></div>
+    </div>
+    <div id="liveJobMetrics" style="display:flex; flex-wrap:wrap; gap:1rem; font-size:0.82rem; color:#334155;"></div>
+  </section>
 
   <!-- Cobertura Actual en Base -->
   <section class="ct-kpi-strip" aria-label="Cobertura actual de base de datos">
@@ -49,10 +70,12 @@
   <section class="ct-adm-panel" style="margin-bottom: 1.25rem;">
     <h2>📥 Cargar Nueva Sábana Aduanera (.xlsx)</h2>
     <p class="ct-adm-panel-sub">
-      Seleccioná el país de origen/destino y si querés incluir todas las vías y cargas (recomendado para <strong>Market</strong> y <strong>Supply</strong>) o solo camión completo FTL (<strong>Freight</strong>).
+      Al seleccionar el Excel, leemos automáticamente la hoja <code>Parámetros</code> para pre-completar <strong>IMPO/EXPO</strong> y el corredor de países. Soporta columnas de Chile (SACH), Paraguay DNIT (<code>Probable Importador/Exportador</code>) y Argentina/Brasil (<code>NCM-SIM</code>, <code>Kgs. Netos/Brutos</code>).
     </p>
 
-    <form method="POST" action="/admin/ingestas/upload" enctype="multipart/form-data" class="ct-adm-form">
+    <div id="autoDetectBanner" style="display:none; padding:0.7rem 0.9rem; border-radius:10px; background:#f0f9ff; border:1px solid #bae6fd; color:#0c4a6e; font-size:0.86rem; margin-bottom:0.9rem;"></div>
+
+    <form id="ingestForm" method="POST" action="/admin/ingestas/upload" enctype="multipart/form-data" class="ct-adm-form">
       <div class="ct-adm-grid-3">
         <div class="form-group">
           <label for="ingFile">Archivo Excel Aduanero (.xlsx) *</label>
@@ -62,6 +85,7 @@
         <div class="form-group">
           <label for="ingFuente">Tipo de Operación</label>
           <select id="ingFuente" name="fuente" class="select-field">
+            <option value="AUTO" selected>✨ Autodetectar desde Parámetros</option>
             <option value="IMPO">IMPO (Importaciones en destino)</option>
             <option value="EXPO">EXPO (Exportaciones desde origen)</option>
           </select>
@@ -70,8 +94,9 @@
         <div class="form-group">
           <label for="ingOrig">País Origen por defecto</label>
           <select id="ingOrig" name="origin_country" class="select-field">
+            <option value="AUTO" selected>✨ Autodetectar</option>
             {% for c in countries_catalog %}
-              <option value="{{ c }}" {% if c == 'Argentina' %}selected{% endif %}>{{ c }}</option>
+              <option value="{{ c }}">{{ c }}</option>
             {% endfor %}
           </select>
         </div>
@@ -81,34 +106,35 @@
         <div class="form-group">
           <label for="ingDest">País Destino por defecto</label>
           <select id="ingDest" name="destination_country" class="select-field">
+            <option value="AUTO" selected>✨ Autodetectar</option>
             {% for c in countries_catalog %}
-              <option value="{{ c }}" {% if c == 'Brasil' %}selected{% endif %}>{{ c }}</option>
+              <option value="{{ c }}">{{ c }}</option>
             {% endfor %}
           </select>
         </div>
 
         <label class="ct-check-inline">
-          <input type="checkbox" name="road_only">
+          <input type="checkbox" id="ingRoadOnly" name="road_only">
           <span>Filtrar solo vía Terrestre / Camión (destildar para incluir Marítimo y Aéreo)</span>
         </label>
 
         <label class="ct-check-inline">
-          <input type="checkbox" name="ftl_only">
-          <span>Solo Camión Completo FTL (destildar para incluir LTL y cargas consolidadas)</span>
+          <input type="checkbox" id="ingFtlOnly" name="ftl_only">
+          <span>Solo Camión Completo FTL (destildar para incluir LTL en Market/Supply; Freight filtra FTL aparte)</span>
         </label>
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
         <small style="color:#64748b;">
-          Soporta hoja <code>Detalle</code> o primera hoja del Excel. Los despachos repetidos por <code>Documento/DUA</code> se omiten automáticamente.
+          Procesamiento en segundo plano (sin timeout HTTP). Desduplicación automática por <code>(Operación, Documento/DUA, Empresa)</code>. Para lotes grandes desde terminal usar <code>scripts/ingest_softtrade.py</code>.
         </small>
-        <button type="submit" class="btn-primary">🚀 Procesar e Ingestar en Base</button>
+        <button type="submit" id="ingestSubmitBtn" class="btn-primary">🚀 Procesar e Ingestar en Base</button>
       </div>
     </form>
   </section>
 
   <!-- Tabla de Corredores y Aduanas ya Ingestadas -->
-  <section class="ct-table-card">
+  <section class="ct-table-card" style="margin-bottom: 1.25rem;">
     <div class="ct-table-meta">
       <strong>Corredores y Vías Activas en la Base de Datos</strong>
       <span>{{ corridors|length }} combinaciones cargadas</span>
@@ -140,5 +166,239 @@
       </table>
     </div>
   </section>
+
+  <!-- Historial de Ingestas Recientes (Web + CLI) -->
+  <section class="ct-table-card">
+    <div class="ct-table-meta">
+      <strong>Historial de Ingestas Recientes (Panel Web &amp; CLI)</strong>
+      <span>Últimos {{ recent_jobs|length }} procesos auditados</span>
+    </div>
+    <div tabindex="0" role="region" aria-label="Historial de ingestas recientes" class="ct-table-wrap">
+      <table class="ct-table">
+        <thead>
+          <tr>
+            <th scope="col">ID / Origen</th>
+            <th scope="col">Archivo &amp; Período</th>
+            <th scope="col">Corredor</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Resultado</th>
+            <th scope="col">Fecha</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if recent_jobs %}
+            {% for j in recent_jobs %}
+            <tr class="ct-row-main">
+              <td class="ct-mono">#{{ j.id }} · <span class="ct-badge-soft">{{ j.source }}</span></td>
+              <td>
+                <strong>{{ j.filename }}</strong>
+                {% if j.period_label and j.period_label != '—' %}
+                  <div style="font-size:0.78rem; color:#64748b;">Período: {{ j.period_label }}</div>
+                {% endif %}
+              </td>
+              <td>{{ j.origin_country }} → {{ j.destination_country }} <span class="ct-badge-soft">{{ j.fuente }}</span></td>
+              <td>
+                {% if j.status == 'DONE' %}
+                  <span class="ct-badge-soft ct-badge-emerald">✅ DONE</span>
+                {% elif j.status == 'FAILED' %}
+                  <span class="ct-badge-soft" style="background:#fee2e2; color:#991b1b;">⚠️ FAILED</span>
+                {% else %}
+                  <span class="ct-badge-soft ct-badge-amber">⏳ {{ j.status }} ({{ j.progress_pct }}%)</span>
+                {% endif %}
+              </td>
+              <td style="font-size:0.83rem;">
+                {% if j.status == 'FAILED' %}
+                  <span style="color:#b91c1c;">{{ j.error_message or j.stage_message }}</span>
+                {% else %}
+                  <strong>+{{ j.inserted_shipments }}</strong> despachos ·
+                  <strong>+{{ j.new_prospects }}</strong> empresas ·
+                  <span style="color:#64748b;">{{ j.skipped_duplicates }} dup.</span>
+                {% endif %}
+              </td>
+              <td class="ct-mono" style="font-size:0.8rem;">{{ j.created_at_str }}</td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="6" style="text-align:center; color:#64748b; padding:1.2rem;">
+                Todavía no hay ingestas registradas desde el motor asíncrono. Subí tu primer Excel o ejecutá <code>scripts/ingest_softtrade.py</code>.
+              </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 </div>
+
+<script>
+(function() {
+  const fileInput = document.getElementById('ingFile');
+  const fuenteSel = document.getElementById('ingFuente');
+  const origSel = document.getElementById('ingOrig');
+  const destSel = document.getElementById('ingDest');
+  const banner = document.getElementById('autoDetectBanner');
+  const form = document.getElementById('ingestForm');
+  const submitBtn = document.getElementById('ingestSubmitBtn');
+
+  const liveCard = document.getElementById('ingestLiveCard');
+  const liveTitle = document.getElementById('liveJobTitle');
+  const liveSub = document.getElementById('liveJobSub');
+  const liveBadge = document.getElementById('liveJobBadge');
+  const liveBar = document.getElementById('liveJobBar');
+  const liveMetrics = document.getElementById('liveJobMetrics');
+
+  function ensureOption(selectEl, value) {
+    if (!value) return;
+    let found = false;
+    for (const opt of selectEl.options) {
+      if (opt.value.toLowerCase() === value.toLowerCase()) {
+        selectEl.value = opt.value;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = value;
+      selectEl.appendChild(opt);
+      selectEl.value = value;
+    }
+  }
+
+  // 1. Auto-inspección de hoja Parámetros apenas el usuario elige el archivo
+  if (fileInput) {
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) {
+        banner.style.display = 'none';
+        return;
+      }
+      banner.style.display = 'block';
+      banner.textContent = '🔎 Inspeccionando hoja Parámetros y columnas de ' + f.name + '...';
+
+      const fd = new FormData();
+      fd.append('file', f);
+      try {
+        const resp = await fetch('/admin/ingestas/inspect', { method: 'POST', body: fd });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          banner.textContent = '⚠️ ' + (data.detail || data.error || 'No se pudo pre-inspeccionar el archivo.');
+          return;
+        }
+        ensureOption(fuenteSel, data.fuente);
+        ensureOption(origSel, data.origin_country);
+        ensureOption(destSel, data.destination_country);
+
+        const parts = [
+          '✨ Auto-detectado: ' + data.fuente + ' (' + data.origin_country + ' → ' + data.destination_country + ')',
+        ];
+        if (data.period_label) parts.push('Período: ' + data.period_label);
+        if (data.transport_filter) parts.push('Vía: ' + data.transport_filter);
+        if (data.has_probable_entities) parts.push('Esquema Paraguay DNIT (Probable Importador/Exportador)');
+        else if (data.schema_hint) parts.push('Esquema: ' + data.schema_hint + ' (' + data.columns_count + ' cols)');
+
+        banner.textContent = parts.join(' · ');
+      } catch (err) {
+        banner.textContent = '⚠️ No se pudo pre-inspeccionar el archivo (podés seleccionar los valores manualmente).';
+      }
+    });
+  }
+
+  // 2. Polling en vivo de un job
+  let pollTimer = null;
+  function renderJob(job) {
+    liveCard.style.display = 'block';
+    liveTitle.textContent = 'Job #' + job.id + ' · ' + job.filename + ' (' + job.origin_country + ' → ' + job.destination_country + ' · ' + job.fuente + ')';
+    liveSub.textContent = job.stage_message || '';
+    liveBadge.textContent = job.status + ' · ' + job.progress_pct + '%';
+    liveBar.style.width = job.progress_pct + '%';
+
+    if (job.status === 'DONE') {
+      liveCard.style.borderLeftColor = '#10b981';
+      liveBadge.className = 'ct-badge-soft ct-badge-emerald';
+      liveMetrics.innerHTML =
+        '<span>📥 Filas Excel: <strong>' + job.raw_rows_count.toLocaleString('es-AR') + '</strong></span>' +
+        '<span>✅ Insertados: <strong>+' + job.inserted_shipments.toLocaleString('es-AR') + '</strong></span>' +
+        '<span>🏢 Empresas nuevas: <strong>+' + job.new_prospects.toLocaleString('es-AR') + '</strong></span>' +
+        '<span>⏭️ Duplicados omitidos: <strong>' + job.skipped_duplicates.toLocaleString('es-AR') + '</strong></span>' +
+        '<a href="/admin/ingestas" style="margin-left:auto; font-weight:600; color:#0284c7;">↻ Actualizar tablas</a>';
+    } else if (job.status === 'FAILED') {
+      liveCard.style.borderLeftColor = '#dc2626';
+      liveBadge.className = 'ct-badge-soft';
+      liveMetrics.innerHTML = '<span style="color:#b91c1c;">' + (job.error_message || job.stage_message) + '</span>';
+    } else {
+      liveCard.style.borderLeftColor = '#0284c7';
+      liveBadge.className = 'ct-badge-soft ct-badge-amber';
+      liveMetrics.innerHTML =
+        '<span>Filas Excel: <strong>' + job.raw_rows_count.toLocaleString('es-AR') + '</strong></span>' +
+        '<span>Consolidados: <strong>' + job.parsed_shipments.toLocaleString('es-AR') + '</strong></span>';
+    }
+  }
+
+  function startPolling(jobId) {
+    if (pollTimer) clearInterval(pollTimer);
+    async function tick() {
+      try {
+        const res = await fetch('/admin/ingestas/jobs/' + jobId);
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (!payload.ok || !payload.job) return;
+        renderJob(payload.job);
+        if (payload.job.status === 'DONE' || payload.job.status === 'FAILED') {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '🚀 Procesar e Ingestar en Base';
+          }
+          if (payload.job.status === 'DONE') {
+            setTimeout(() => { window.location.href = '/admin/ingestas?msg=' + encodeURIComponent(payload.job.stage_message); }, 1500);
+          }
+        }
+      } catch (_) {}
+    }
+    tick();
+    pollTimer = setInterval(tick, 1200);
+  }
+
+  // 3. Envío asíncrono del formulario para evitar timeouts HTTP
+  if (form) {
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!fileInput.files || !fileInput.files.length) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = '⏳ Subiendo archivo...';
+
+      try {
+        const fd = new FormData(form);
+        const res = await fetch('/admin/ingestas/upload', {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch' },
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          alert(data.error || 'Error al iniciar la ingesta');
+          submitBtn.disabled = false;
+          submitBtn.textContent = '🚀 Procesar e Ingestar en Base';
+          return;
+        }
+        renderJob(data.job);
+        submitBtn.textContent = '⚙️ Procesando en segundo plano...';
+        startPolling(data.job.id);
+      } catch (err) {
+        alert('Error de red al subir el archivo.');
+        submitBtn.disabled = false;
+        submitBtn.textContent = '🚀 Procesar e Ingestar en Base';
+      }
+    });
+  }
+
+  {% if active_job and active_job.status in ('QUEUED', 'PARSING', 'INGESTING') %}
+    startPolling({{ active_job.id }});
+  {% endif %}
+})();
+</script>
 {% endblock %}

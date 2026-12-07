@@ -87,6 +87,16 @@
     {% if ws.client_name %}<input type="hidden" name="client_name" value="{{ ws.client_name }}">{% endif %}
 
     <div class="ct-f-group">
+      <label for="mCorridor">Corredor / País</label>
+      <select id="mCorridor" name="corridor" class="select-field">
+        <option value="TODOS" {% if ws.filters.corridor == 'TODOS' %}selected{% endif %}>🌎 Todos los corredores</option>
+        {% for cr in ws.corridors %}
+          <option value="{{ cr }}" {% if ws.filters.corridor == cr %}selected{% endif %}>{{ cr }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group">
       <label for="mCat">Rubro / Categoría</label>
       <select id="mCat" name="category" class="select-field">
         <option value="TODAS" {% if ws.filters.category == 'TODAS' %}selected{% endif %}>Alimentos &amp; Agro (Todos)</option>
@@ -119,7 +129,7 @@
 
     <div class="ct-f-actions">
       <button type="submit" class="btn-primary ct-btn-ws">Aplicar</button>
-      {% if ws.filters.q or ws.filters.brand or ws.filters.target_price or ws.filters.category != 'TODAS' %}
+      {% if ws.filters.q or ws.filters.brand or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.corridor != 'TODOS' %}
         <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}" class="btn-secondary-apple">Limpiar</a>
       {% endif %}
     </div>
@@ -152,6 +162,7 @@
     <div class="ct-table-meta">
       <div>
         <strong>{{ ws.total_items }} empresas</strong> encontradas
+        {% if ws.filters.corridor and ws.filters.corridor != 'TODOS' %} · Corredor: <span class="ct-inline-tag">{{ ws.filters.corridor }}</span>{% endif %}
         {% if ws.filters.brand %} · Marca: <span class="ct-inline-tag">{{ ws.filters.brand }}</span>{% endif %}
         {% if ws.filters.q %} · Búsqueda: <span class="ct-inline-tag">{{ ws.filters.q }}</span>{% endif %}
       </div>

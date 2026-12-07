@@ -87,6 +87,16 @@
     {% if ws.client_name %}<input type="hidden" name="client_name" value="{{ ws.client_name }}">{% endif %}
 
     <div class="ct-f-group">
+      <label for="fCorridor">Corredor / País</label>
+      <select id="fCorridor" name="corridor" class="select-field">
+        <option value="TODOS" {% if ws.filters.corridor == 'TODOS' %}selected{% endif %}>🌎 Todos los corredores</option>
+        {% for cr in ws.corridors %}
+          <option value="{{ cr }}" {% if ws.filters.corridor == cr %}selected{% endif %}>{{ cr }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group">
       <label for="fEq">Flota / Equipo</label>
       <select id="fEq" name="equipment" class="select-field">
         <option value="TODOS" {% if ws.filters.equipment == 'TODOS' %}selected{% endif %}>Toda la flota</option>
@@ -127,7 +137,7 @@
 
     <div class="ct-f-actions">
       <button type="submit" class="btn-primary ct-btn-ws">Filtrar</button>
-      {% if ws.filters.q or ws.filters.lane or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.equipment != 'TODOS' or ws.filters.payer_filter != 'TODOS' %}
+      {% if ws.filters.q or ws.filters.lane or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.equipment != 'TODOS' or ws.filters.payer_filter != 'TODOS' or ws.filters.corridor != 'TODOS' %}
         <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}" class="btn-secondary-apple">Limpiar</a>
       {% endif %}
     </div>
@@ -160,6 +170,7 @@
     <div class="ct-table-meta">
       <div>
         <strong>{{ ws.total_items }} dadores de carga FTL</strong> detectados
+        {% if ws.filters.corridor and ws.filters.corridor != 'TODOS' %} · País: <span class="ct-inline-tag">{{ ws.filters.corridor }}</span>{% endif %}
         {% if ws.filters.lane %} · Corredor: <span class="ct-inline-tag">{{ ws.filters.lane }}</span>{% endif %}
         {% if ws.filters.q %} · Búsqueda: <span class="ct-inline-tag">{{ ws.filters.q }}</span>{% endif %}
       </div>

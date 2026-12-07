@@ -87,6 +87,16 @@
     {% if ws.client_name %}<input type="hidden" name="client_name" value="{{ ws.client_name }}">{% endif %}
 
     <div class="ct-f-group">
+      <label for="sCorridor">Corredor / País</label>
+      <select id="sCorridor" name="corridor" class="select-field">
+        <option value="TODOS" {% if ws.filters.corridor == 'TODOS' %}selected{% endif %}>🌎 Todos los corredores</option>
+        {% for cr in ws.corridors %}
+          <option value="{{ cr }}" {% if ws.filters.corridor == cr %}selected{% endif %}>{{ cr }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group">
       <label for="sCat">Rubro Industrial</label>
       <select id="sCat" name="category" class="select-field">
         <option value="TODAS" {% if ws.filters.category == 'TODAS' %}selected{% endif %}>Minería &amp; Industria (Todos)</option>
@@ -129,7 +139,7 @@
 
     <div class="ct-f-actions">
       <button type="submit" class="btn-primary ct-btn-ws">Auditar</button>
-      {% if ws.filters.q or ws.filters.sach or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.equipment != 'TODOS' %}
+      {% if ws.filters.q or ws.filters.sach or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.equipment != 'TODOS' or ws.filters.corridor != 'TODOS' %}
         <a href="/crosstrade/workspace?product=supply&objective={{ ws.objective }}" class="btn-secondary-apple">Limpiar</a>
       {% endif %}
     </div>
@@ -162,6 +172,7 @@
     <div class="ct-table-meta">
       <div>
         <strong>{{ ws.total_items }} plantas / industrias</strong> auditadas
+        {% if ws.filters.corridor and ws.filters.corridor != 'TODOS' %} · Corredor: <span class="ct-inline-tag">{{ ws.filters.corridor }}</span>{% endif %}
         {% if ws.filters.sach %} · Posición: <span class="ct-inline-tag ct-mono">SACH {{ ws.filters.sach }}</span>{% endif %}
         {% if ws.filters.q %} · Búsqueda: <span class="ct-inline-tag">{{ ws.filters.q }}</span>{% endif %}
       </div>
