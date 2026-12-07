@@ -76,6 +76,21 @@
     </div>
 
     <div class="ct-search-stage">
+      <!-- Selector rápido de País / Corredor en Paso 1 -->
+      {% if summary.corridors_catalog %}
+      <div class="ct-quick-chips" style="margin-bottom: 0.75rem; margin-top: 0;">
+        <span class="ct-quick-label">🌎 Filtrar por corredor:</span>
+        <button type="button" class="ct-quick-chip ct-corr-step1-pill active" data-corridor="TODOS" onclick="setStep1Corridor('TODOS', this)">
+          Todos ({{ summary.total_shipments }})
+        </button>
+        {% for cc in summary.corridors_catalog %}
+        <button type="button" class="ct-quick-chip ct-corr-step1-pill" data-corridor="{{ cc.corridor }}" data-orig="{{ cc.origin_country }}" data-dest="{{ cc.destination_country }}" data-fuente="{{ cc.fuente }}" onclick="setStep1Corridor('{{ cc.corridor }}', this)">
+          {{ cc.flag_label }} <small style="opacity:0.75;">({{ cc.ops_str }})</small>
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+
       <div class="ct-search-input-wrap">
         <svg class="ct-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
@@ -85,7 +100,7 @@
           type="text"
           id="ctLiveSearchInput"
           class="ct-search-input"
-          placeholder="Escribí una razón social, marca, RUT o transportista (ej. LEDESMA, YPF, CARTOCOR, BUNGE, FURLONG)..."
+          placeholder="Escribí razón social, marca, RUT/RUC, país o transportista (ej. LEDESMA, PARAGUAY REFRESCOS, YAZAKI, BUNGE, FURLONG)..."
           autocomplete="off"
           spellcheck="false"
         >
@@ -95,10 +110,10 @@
       <div class="ct-quick-chips">
         <span class="ct-quick-label">Pruebas rápidas:</span>
         <button type="button" class="ct-quick-chip" onclick="runQuickLookup('LEDESMA')">LEDESMA</button>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('PARAGUAY REFRESCOS')">PARAGUAY REFRESCOS 🇵🇾</button>
+        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('YAZAKI')">YAZAKI 🇵🇾</button>
         <button type="button" class="ct-quick-chip" onclick="runQuickLookup('BUNGE')">BUNGE</button>
         <button type="button" class="ct-quick-chip" onclick="runQuickLookup('CARTOCOR')">CARTOCOR</button>
-        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('YPF')">YPF</button>
-        <button type="button" class="ct-quick-chip" onclick="runQuickLookup('PROSUD')">PROSUD</button>
         <button type="button" class="ct-quick-chip" onclick="runQuickLookup('FURLONG')">FURLONG (Transporte)</button>
       </div>
     </div>
@@ -255,9 +270,60 @@
         <div id="ctObjectivesGrid" class="ct-objectives-grid"></div>
       </div>
 
+      <!-- Corredor y Países (Multi-País Dinámico) -->
+      <div class="ct-s3-block">
+        <label class="ct-s3-label">2. Corredor, País de Origen (Exportación) y País de Destino (Importación)</label>
+        {% if summary.corridors_catalog %}
+        <div class="ct-quick-chips" style="margin-bottom: 0.85rem; margin-top: 0;">
+          <span class="ct-quick-label">Corredor rápido:</span>
+          <button type="button" class="ct-quick-chip ct-corr-step3-pill active" data-corridor="TODOS" onclick="applyStep3Corridor('TODOS', 'TODOS', 'TODOS', 'TODAS', this)">
+            🌎 Todos los países
+          </button>
+          {% for cc in summary.corridors_catalog %}
+          <button type="button" class="ct-quick-chip ct-corr-step3-pill" data-corridor="{{ cc.corridor }}" onclick="applyStep3Corridor('{{ cc.corridor }}', '{{ cc.origin_country }}', '{{ cc.destination_country }}', '{{ cc.fuente }}', this)">
+            {{ cc.flag_label }} <small style="opacity:0.75;">· {{ cc.ops_str }} ops</small>
+          </button>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <input type="hidden" name="corridor" id="inpCorridor" value="TODOS">
+
+        <div class="ct-s3-fields-grid">
+          <div class="form-group">
+            <label for="wizOrigCountry">País de Origen (Exportación)</label>
+            <select id="wizOrigCountry" name="origin_country" class="select-field">
+              <option value="TODOS">Todos los orígenes</option>
+              {% for oc in summary.origin_countries %}
+                <option value="{{ oc }}">{{ oc }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="wizDestCountry">País de Destino (Importación)</label>
+            <select id="wizDestCountry" name="destination_country" class="select-field">
+              <option value="TODOS">Todos los destinos</option>
+              {% for dc in summary.destination_countries %}
+                <option value="{{ dc }}">{{ dc }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="wizFuente">Tipo de Operación</label>
+            <select id="wizFuente" name="fuente" class="select-field">
+              <option value="TODAS">Importaciones + Exportaciones</option>
+              <option value="IMPO">IMPO (Importaciones en destino)</option>
+              <option value="EXPO">EXPO (Exportaciones desde origen)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       <!-- Parameters Grid -->
       <div class="ct-s3-block">
-        <label class="ct-s3-label">2. Rubro, Producto / SACH y Corredor</label>
+        <label class="ct-s3-label">3. Rubro, Producto / SACH / NCM y Referencia</label>
         <div class="ct-s3-fields-grid">
           <div class="form-group">
             <label for="wizCategory">Rubro / Categoría principal</label>
@@ -272,17 +338,8 @@
           </div>
 
           <div class="form-group">
-            <label for="wizProductQuery">Producto, Marca o Código SACH (opcional)</label>
-            <input type="text" id="wizProductQuery" name="q" class="input-field" placeholder="Ej. Aceite de oliva, Ledesma, 150790...">
-          </div>
-
-          <div class="form-group">
-            <label for="wizFuente">Sentido de Operación</label>
-            <select id="wizFuente" name="fuente" class="select-field">
-              <option value="TODAS">Ambos sentidos (Arg ↔ Chile)</option>
-              <option value="IMPO">🇦🇷 → 🇨🇱 Argentina hacia Chile</option>
-              <option value="EXPO">🇨🇱 → 🇦🇷 Chile hacia Argentina</option>
-            </select>
+            <label for="wizProductQuery">Producto, Marca o Código SACH / NCM (opcional)</label>
+            <input type="text" id="wizProductQuery" name="q" class="input-field" placeholder="Ej. Aceite, galletitas, Ledesma, 1905...">
           </div>
 
           <div class="form-group" id="wizEquipmentGroup">
@@ -329,6 +386,7 @@
     product: 'market',
     objective: 'captar_compradores',
     selectedEntity: null,
+    step1Corridor: 'TODOS',
   };
 
   const PRODUCT_CONFIG = {
@@ -367,7 +425,7 @@
       showEquipment: true,
       objectives: [
         { id: 'dadores_ftl', icon: '🚛', title: 'Captar Dadores de Carga FTL', desc: 'Ver empresas de camión completo, quién paga el flete y qué transportistas usan hoy.' },
-        { id: 'retornos_backhaul', icon: '🔄', title: 'Conseguir Cargas de Retorno', desc: 'Enfocar en retornos Chile → Argentina para eliminar viajes de vuelta vacíos.' },
+        { id: 'retornos_backhaul', icon: '🔄', title: 'Conseguir Cargas de Retorno (EXPO)', desc: 'Enfocar en exportaciones de retorno (Chile/Paraguay → Argentina) para eliminar viajes vacíos.' },
         { id: 'cargas_especiales', icon: '❄️', title: 'Flota Especializada (Frío / IMO)', desc: 'Filtrar operaciones refrigeradas o peligrosas de mayor margen por camión.' },
       ],
     },
@@ -409,19 +467,54 @@
     WIZ_STATE.selectedEntity = null;
   }
 
+  function setStep1Corridor(corridor, btn) {
+    WIZ_STATE.step1Corridor = corridor || 'TODOS';
+    document.querySelectorAll('.ct-corr-step1-pill').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    // Sincronizar también el Paso 3 automáticamente
+    const orig = btn?.dataset?.orig || 'TODOS';
+    const dest = btn?.dataset?.dest || 'TODOS';
+    const fnt = btn?.dataset?.fuente || 'TODAS';
+    applyStep3Corridor(WIZ_STATE.step1Corridor, orig, dest, fnt, null);
+    const q = searchInput ? searchInput.value.trim() : '';
+    if (q.length >= 2 || WIZ_STATE.step1Corridor !== 'TODOS') {
+      fetchLiveLookup(q);
+    } else {
+      resultsEl.innerHTML = '';
+      statusEl.classList.add('hidden');
+    }
+  }
+
+  function applyStep3Corridor(corridor, orig, dest, fuente, btn) {
+    const inpCorr = document.getElementById('inpCorridor');
+    const origSel = document.getElementById('wizOrigCountry');
+    const destSel = document.getElementById('wizDestCountry');
+    const fSel = document.getElementById('wizFuente');
+    if (inpCorr) inpCorr.value = corridor || 'TODOS';
+    if (origSel && orig) origSel.value = orig;
+    if (destSel && dest) destSel.value = dest;
+    if (fSel && fuente) fSel.value = fuente;
+    document.querySelectorAll('.ct-corr-step3-pill').forEach(b => {
+      b.classList.toggle('active', b.dataset.corridor === (corridor || 'TODOS'));
+    });
+    updateLaunchSummary();
+  }
+
   async function fetchLiveLookup(q) {
     statusEl.textContent = 'Buscando en base aduanera...';
     statusEl.classList.remove('hidden');
     try {
-      const res = await fetch(`/api/v1/crosstrade/lookup?q=${encodeURIComponent(q)}&limit=12`);
+      const corrParam = encodeURIComponent(WIZ_STATE.step1Corridor || 'TODOS');
+      const res = await fetch(`/api/v1/crosstrade/lookup?q=${encodeURIComponent(q)}&corridor=${corrParam}&limit=12`);
       const data = await res.json();
       const items = data.results || [];
       if (!items.length) {
-        statusEl.innerHTML = `No encontramos "<strong>${escapeHtml(q)}</strong>" en la base actual. Podés avanzar igual en modo exploración manual.`;
+        statusEl.innerHTML = `No encontramos coincidencias para "<strong>${escapeHtml(q)}</strong>" en este corredor. Probá cambiar a "Todos los países" o avanzá en exploración manual.`;
         resultsEl.innerHTML = '';
         return;
       }
-      statusEl.textContent = `${items.length} coincidencia(s) encontradas — hacé click para ver la Radiografía Instantánea:`;
+      const corrHint = WIZ_STATE.step1Corridor !== 'TODOS' ? ` en ${WIZ_STATE.step1Corridor}` : '';
+      statusEl.textContent = `${items.length} coincidencia(s) encontradas${corrHint} — hacé click para ver la Radiografía Instantánea:`;
       resultsEl.innerHTML = items.map((item, i) => {
         const badgeMap = {
           COMPANY: { cls: 'ct-pill-teal', txt: `🏢 ${item.role_label}` },
@@ -525,6 +618,9 @@
         const eqSel = document.getElementById('wizEquipment');
         if (eqSel) eqSel.value = item.equipment_type;
       }
+      if (item.primary_corridor && item.origin_country && item.destination_country) {
+        applyStep3Corridor(item.primary_corridor, item.origin_country, item.destination_country, item.fuente || 'TODAS', null);
+      }
     }
     goWizardStep(2);
   }
@@ -598,13 +694,42 @@
     const cfg = PRODUCT_CONFIG[WIZ_STATE.product] || PRODUCT_CONFIG.market;
     const cat = document.getElementById('wizCategory')?.value || 'TODAS';
     const q = document.getElementById('wizProductQuery')?.value?.trim() || '';
+    const origC = document.getElementById('wizOrigCountry')?.value || 'TODOS';
+    const destC = document.getElementById('wizDestCountry')?.value || 'TODOS';
     const fuente = document.getElementById('wizFuente')?.value || 'TODAS';
-    const fuenteTxt = fuente === 'IMPO' ? 'Arg → Chile' : (fuente === 'EXPO' ? 'Chile → Arg' : 'Arg ↔ Chile');
-    const parts = [cfg.name, cat === 'TODAS' ? 'Todos los rubros' : cat, fuenteTxt];
+
+    let geoTxt = 'Todos los países';
+    if (origC !== 'TODOS' && destC !== 'TODOS') {
+      geoTxt = `${origC} → ${destC}`;
+    } else if (origC !== 'TODOS') {
+      geoTxt = `Origen: ${origC}`;
+    } else if (destC !== 'TODOS') {
+      geoTxt = `Destino: ${destC}`;
+    }
+    const opTxt = fuente === 'IMPO' ? 'IMPO' : (fuente === 'EXPO' ? 'EXPO' : 'IMPO + EXPO');
+    const parts = [cfg.name, geoTxt, opTxt, cat === 'TODAS' ? 'Todos los rubros' : cat];
     if (q) parts.push(`Filtro: "${q}"`);
     const el = document.getElementById('ctLaunchSummaryText');
     if (el) el.textContent = parts.join(' · ');
   }
+
+  ['wizOrigCountry', 'wizDestCountry'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('change', () => {
+        // Al ajustar país origen o destino manualmente, limpiamos el corridor fijo para que manden los selects independientes
+        const origC = document.getElementById('wizOrigCountry')?.value || 'TODOS';
+        const destC = document.getElementById('wizDestCountry')?.value || 'TODOS';
+        const corrVal = (origC !== 'TODOS' && destC !== 'TODOS') ? `${origC} → ${destC}` : 'TODOS';
+        const inpCorr = document.getElementById('inpCorridor');
+        if (inpCorr) inpCorr.value = corrVal;
+        document.querySelectorAll('.ct-corr-step3-pill').forEach(b => {
+          b.classList.toggle('active', b.dataset.corridor === corrVal);
+        });
+        updateLaunchSummary();
+      });
+    }
+  });
 
   ['wizCategory', 'wizProductQuery', 'wizFuente', 'wizEquipment'].forEach(id => {
     const el = document.getElementById(id);

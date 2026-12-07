@@ -21,6 +21,7 @@ from app.domain.models.route import MercotruckRoute
 from app.domain.models.tariff import MercotruckTariff, TariffVersionBatch
 from app.domain.models.client_master_profile import ClientMasterProfile
 from app.domain.services.matching_engine import MatchingEngine
+from app.domain.services.crosstrade_intel import COUNTRY_FLAGS
 from app.domain.services.pricing_engine import PricingEngine
 from app.domain.services.geo_service import get_coords
 from app.domain.services.entity_linker import (
@@ -212,13 +213,12 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
         prospects_res = await db.execute(select(Prospect).order_by(Prospect.total_trucks.desc()))
         prospects = prospects_res.scalars().all()
 
-        # Cargar el 100% de los despachos FTL del corredor Argentina <-> Chile (aislando LTL y otros países como Paraguay/Brasil)
+        # Cargar el 100% de los despachos FTL (multi-país); el aislamiento por país se aplica
+        # dinámicamente según rules['data_scope']['countries'] del tenant logueado.
         ship_res = await db.execute(
             select(SofttradeShipment)
             .where(
                 (SofttradeShipment.is_ftl == True) | (SofttradeShipment.is_ftl.is_(None)),
-                (SofttradeShipment.origin_country.is_(None)) | (SofttradeShipment.origin_country.in_(["Argentina", "Chile"])),
-                (SofttradeShipment.destination_country.is_(None)) | (SofttradeShipment.destination_country.in_(["Argentina", "Chile"])),
             )
             .order_by(SofttradeShipment.shipment_date.desc())
         )
@@ -274,6 +274,8 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
             incoterm_counts: Dict[str, int] = {}
             sach_counts: Dict[str, int] = {}
             brands_counts: Dict[str, int] = {}
+            orig_country_counts: Dict[str, int] = {}
+            dest_country_counts: Dict[str, int] = {}
             fob_kg_samples: List[float] = []
             cif_kg_samples: List[float] = []
             total_fob_usd = 0.0
@@ -323,7 +325,11 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                 s_sach = (getattr(s, "customs_sach_code", None) or "").strip()
                 if s_sach and s_sach.upper() not in ("NAN", "NONE", "N/D", "0", ""):
                     sach_counts[s_sach] = sach_counts.get(s_sach, 0) + 1
-                s_brand = extract_brand_from_raw_desc(s.merchandise_desc)
+                s_oc = (getattr(s, "origin_country", None) or ("Argentina" if fuente_val == "IMPO" else "Chile")).strip()
+                s_dc = (getattr(s, "destination_country", None) or ("Chile" if fuente_val == "IMPO" else "Argentina")).strip()
+                orig_country_counts[s_oc] = orig_country_counts.get(s_oc, 0) + 1
+                dest_country_counts[s_dc] = dest_country_counts.get(s_dc, 0) + 1
+                s_brand = (getattr(s, "brand_name", None) or "").strip().upper() or extract_brand_from_raw_desc(s.merchandise_desc)
                 if s_brand:
                     brands_counts[s_brand] = brands_counts.get(s_brand, 0) + 1
                 incoterm_s = normalize_incoterm_code(getattr(s, "incoterm", None) or "CFR")
@@ -622,34 +628,57 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
             is_human_verified = False
             certainty_badge = "⚪ Origen Declarado Aduana"
 
+            p_orig_country = max(orig_country_counts.items(), key=lambda kv: kv[1])[0] if orig_country_counts else ("Argentina" if fuente_val == "IMPO" else "Chile")
+            p_dest_country = max(dest_country_counts.items(), key=lambda kv: kv[1])[0] if dest_country_counts else ("Chile" if fuente_val == "IMPO" else "Argentina")
+            p_corridor = f"{p_orig_country} → {p_dest_country}"
+            p_corridor_badge = f"{COUNTRY_FLAGS.get(p_orig_country, '🌎')}→{COUNTRY_FLAGS.get(p_dest_country, '🌎')} {p_orig_country} → {p_dest_country}"
+            is_ar_cl_prospect = {p_orig_country, p_dest_country} <= {"Argentina", "Chile"}
+
             if rep_ship:
-                orig_name = rep_ship.origin_str or "ROSARIO"
-                dest_name = rep_ship.destination_str or "SANTIAGO"
+                orig_name = rep_ship.origin_str or (p_orig_country.upper() if not is_ar_cl_prospect else "ROSARIO")
+                dest_name = rep_ship.destination_str or (p_dest_country.upper() if not is_ar_cl_prospect else "SANTIAGO")
                 if rep_ship.border_crossing and rep_ship.border_crossing.strip():
                     paso_name = rep_ship.border_crossing.strip()
+                elif not is_ar_cl_prospect:
+                    paso_name = "FRONTERA"
                 if rep_ship.carrier_name and rep_ship.carrier_name.strip():
                     carrier_name = rep_ship.carrier_name.strip()
 
-                infer_res = infer_shipment_route(
-                    {
-                        "fuente": fuente_val,
-                        "prospect_name": p.name,
-                        "prospect_tax_id": p.tax_id,
-                        "origin_str": orig_name,
-                        "destination_str": dest_name,
-                        "border_crossing": paso_name,
-                        "category": rep_ship.category or "Otros",
-                        "merchandise_desc": rep_ship.merchandise_desc or "",
-                        "document_id": rep_ship.document_id or "",
-                        "freight_per_truck_usd": getattr(rep_ship, "estimated_real_freight_per_truck_usd", None) or rep_ship.freight_per_truck_usd,
-                    },
-                    historic_entity_map=historic_entity_map,
-                    routes_cache=routes,
-                    master_profile_map=master_profile_map,
-                )
-
-                real_origin_city = normalize_city_display(rep_ship.real_origin_city or infer_res["real_origin_city"])
-                real_destination_city = normalize_city_display(rep_ship.real_destination_city or infer_res["real_destination_city"])
+                if is_ar_cl_prospect:
+                    infer_res = infer_shipment_route(
+                        {
+                            "fuente": fuente_val,
+                            "prospect_name": p.name,
+                            "prospect_tax_id": p.tax_id,
+                            "origin_str": orig_name,
+                            "destination_str": dest_name,
+                            "border_crossing": paso_name,
+                            "category": rep_ship.category or "Otros",
+                            "merchandise_desc": rep_ship.merchandise_desc or "",
+                            "document_id": rep_ship.document_id or "",
+                            "freight_per_truck_usd": getattr(rep_ship, "estimated_real_freight_per_truck_usd", None) or rep_ship.freight_per_truck_usd,
+                        },
+                        historic_entity_map=historic_entity_map,
+                        routes_cache=routes,
+                        master_profile_map=master_profile_map,
+                    )
+                    real_origin_city = normalize_city_display(rep_ship.real_origin_city or infer_res["real_origin_city"])
+                    real_destination_city = normalize_city_display(rep_ship.real_destination_city or infer_res["real_destination_city"])
+                else:
+                    infer_res = {
+                        "real_origin_city": rep_ship.real_origin_city or orig_name,
+                        "real_destination_city": rep_ship.real_destination_city or dest_name,
+                        "customs_office_code": rep_ship.customs_office_code or f"ADUANA {rep_ship.customs_office or dest_name}",
+                        "shipper_name": rep_ship.shipper_name or "EXPORTADOR NO DECLARADO",
+                        "consignee_name": rep_ship.consignee_name or p.name,
+                        "trade_name": getattr(p, "trade_name", None),
+                        "override_equipment": None,
+                        "pallet_mode": "AUTO",
+                        "is_human_verified": False,
+                        "certainty_badge": f"🌎 Aduana {p_dest_country if fuente_val == 'IMPO' else p_orig_country}",
+                    }
+                    real_origin_city = normalize_city_display(infer_res["real_origin_city"])
+                    real_destination_city = normalize_city_display(infer_res["real_destination_city"])
                 if corridor_info["primary_origin"]:
                     real_origin_city = corridor_info["primary_origin"]
                 if corridor_info["primary_destination"]:
@@ -853,6 +882,10 @@ async def get_all_evaluated_prospects_cache(db: AsyncSession, force_reload: bool
                 "mercaderias": mercaterias_list,
                 "raw_mercaderias": list(raw_mercaderias_set),
                 "country": country_code,
+                "origin_country": p_orig_country,
+                "destination_country": p_dest_country,
+                "corridor": p_corridor,
+                "corridor_badge": p_corridor_badge,
                 "match_type": match_type,
                 "score": match_res.get("score", 2),
                 "score_dots": match_res.get("score_dots", [False] * 7),
@@ -923,6 +956,9 @@ async def render_dashboard(
     fuente: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     country: Optional[str] = Query(None),
+    corridor: Optional[str] = Query("TODOS"),
+    origin_country: Optional[str] = Query("TODOS"),
+    destination_country: Optional[str] = Query("TODOS"),
     match: Optional[str] = Query(None),
     vertical: Optional[str] = Query(None),
     client_filter: Optional[str] = Query(None),
@@ -953,7 +989,17 @@ async def render_dashboard(
             )
         return RedirectResponse(url="/radar/setup", status_code=303)
 
-    all_evaluated = await get_all_evaluated_prospects_cache(db)
+    all_evaluated_raw = await get_all_evaluated_prospects_cache(db)
+    # Aplicar dinámicamente el alcance de países configurado en el cliente (data_scope.countries)
+    comp_rules = (getattr(current_user, "company", None).rules if getattr(current_user, "company", None) else {}) or {}
+    allowed_countries_raw = comp_rules.get("data_scope", {}).get("countries") or ["Argentina", "Chile", "Paraguay"]
+    allowed_countries_set = {c.strip().lower() for c in allowed_countries_raw if c and c.strip()}
+    all_evaluated = [
+        x for x in all_evaluated_raw
+        if (x.get("origin_country", "Argentina").lower() in allowed_countries_set)
+        and (x.get("destination_country", "Chile").lower() in allowed_countries_set)
+    ]
+
     is_crosstrade_user = False
     brand_name = "Mercotruck"
     # /dashboard es exclusivamente el producto privado cliente Mercotruck (V3 FTL + Tarifario)
@@ -968,6 +1014,9 @@ async def render_dashboard(
     s_fuente = fuente.strip() if isinstance(fuente, str) and fuente.strip() and fuente != "TODAS" else None
     s_status = status.strip() if isinstance(status, str) and status.strip() and status != "TODOS" else None
     s_country = country.upper().strip() if isinstance(country, str) and country.strip() and country.upper() != "TODOS" else None
+    s_corridor = corridor.strip() if isinstance(corridor, str) and corridor.strip() and corridor.upper() != "TODOS" else None
+    s_orig_country = origin_country.strip() if isinstance(origin_country, str) and origin_country.strip() and origin_country.upper() != "TODOS" else None
+    s_dest_country = destination_country.strip() if isinstance(destination_country, str) and destination_country.strip() and destination_country.upper() != "TODOS" else None
     s_match = match.upper().strip() if isinstance(match, str) and match.strip() and match.upper() != "TODOS" else None
     s_season = (season or "TODAS").upper().strip()
     if s_season not in ("TODAS", "INVIERNO", "VERANO"):
@@ -1085,6 +1134,12 @@ async def render_dashboard(
     for item in vertical_scoped:
         if s_country and item["country"] != s_country:
             continue
+        if s_corridor and item.get("corridor", "").lower() != s_corridor.lower():
+            continue
+        if s_orig_country and item.get("origin_country", "").lower() != s_orig_country.lower():
+            continue
+        if s_dest_country and item.get("destination_country", "").lower() != s_dest_country.lower():
+            continue
         if s_match and item["match_type"] != s_match:
             continue
         if s_eq and item.get("equipment_type") != s_eq:
@@ -1194,6 +1249,9 @@ async def render_dashboard(
     page_items = filtered[offset:offset + page_size]
 
     categories = sorted(list(set(x["category"] for x in vertical_scoped if x.get("category"))))
+    available_corridors = sorted(list(set(x["corridor"] for x in vertical_scoped if x.get("corridor"))))
+    available_origin_countries = sorted(list(set(x["origin_country"] for x in vertical_scoped if x.get("origin_country"))))
+    available_dest_countries = sorted(list(set(x["destination_country"] for x in vertical_scoped if x.get("destination_country"))))
     distinct_origins = sorted(list(set(x["origin_str"] for x in vertical_scoped if x.get("origin_str"))))
     distinct_destinations = sorted(list(set(x["destination_str"] for x in vertical_scoped if x.get("destination_str"))))
     distinct_products = sorted(list(set(
@@ -1243,6 +1301,9 @@ async def render_dashboard(
                 "max_data_date_str": max_data_date_str,
             },
             "categories": categories,
+            "available_corridors": available_corridors,
+            "available_origin_countries": available_origin_countries,
+            "available_dest_countries": available_dest_countries,
             "distinct_origins": distinct_origins,
             "distinct_destinations": distinct_destinations,
             "distinct_products": distinct_products,
@@ -1259,6 +1320,9 @@ async def render_dashboard(
                 "fuente": fuente or "TODAS",
                 "status": status or "TODOS",
                 "country": country or "TODOS",
+                "corridor": corridor or "TODOS",
+                "origin_country": origin_country or "TODOS",
+                "destination_country": destination_country or "TODOS",
                 "match": match or "TODOS",
                 "vertical": s_vertical,
                 "client_filter": s_client_filter,

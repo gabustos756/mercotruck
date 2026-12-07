@@ -151,9 +151,23 @@
       {% endif %}
 
       {% if is_superadmin_mode %}
+      {% set active_countries = rules.get('data_scope', {}).get('countries', ['Argentina', 'Chile']) %}
       <div class="ct-adm-box">
-        <h3>🌎 Alcance de Datos (Países habilitados)</h3>
-        <input type="text" name="countries" value="{{ (rules.get('data_scope', {}).get('countries', ['Argentina', 'Chile']))|join(', ') }}" class="input-field" placeholder="Argentina, Chile, Brasil, Perú">
+        <h3>🌎 Alcance de Datos (Países y Corredores habilitados)</h3>
+        <p style="font-size: 0.82rem; color: #64748b; margin: -0.25rem 0 0.75rem 0;">
+          Seleccioná qué países puede ver este cliente dentro de su radar (por ejemplo, activar <strong>Paraguay</strong> o <strong>Brasil</strong> para que explore nuevas rutas logísticas).
+        </p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 0.6rem;">
+          {% for cc in countries_catalog %}
+          <label class="ct-mod-check" style="padding: 0.55rem 0.75rem;">
+            <input type="checkbox" name="countries_list" value="{{ cc.name }}" {% if cc.name in active_countries %}checked{% endif %}>
+            <span>
+              <strong>{{ cc.flag }} {{ cc.name }}</strong>
+              <small>{% if cc.ops_count > 0 %}{{ "{:,}".format(cc.ops_count).replace(",", ".") }} ops en base{% else %}Sin ingesta aún{% endif %}</small>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
       </div>
       {% endif %}
 

@@ -60,16 +60,17 @@ async def crosstrade_wizard_page(
 @router.get("/api/v1/crosstrade/lookup", response_class=JSONResponse)
 async def crosstrade_entity_lookup(
     q: str = Query("", min_length=0),
+    corridor: str = Query("TODOS"),
     limit: int = Query(12, ge=1, le=25),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Buscador en vivo (<15ms) sobre Empresas Comex, Marcas y Transportistas."""
+    """Buscador en vivo (<15ms) sobre Empresas Comex, Marcas y Transportistas filtrable por país/corredor."""
     if not can_access_crosstrade_verticals(current_user):
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a CrossTrade."})
 
-    results = await search_crosstrade_entities(db, q=q, limit=limit)
-    return {"query": q, "count": len(results), "results": results}
+    results = await search_crosstrade_entities(db, q=q, limit=limit, corridor=corridor)
+    return {"query": q, "corridor": corridor, "count": len(results), "results": results}
 
 
 @router.get("/crosstrade/workspace", response_class=HTMLResponse)
@@ -79,6 +80,8 @@ async def crosstrade_workspace_view(
     objective: Optional[str] = Query(None),
     category: Optional[str] = Query("TODAS"),
     corridor: Optional[str] = Query("TODOS"),
+    origin_country: Optional[str] = Query("TODOS"),
+    destination_country: Optional[str] = Query("TODOS"),
     q: Optional[str] = Query(""),
     sach: Optional[str] = Query(""),
     brand: Optional[str] = Query(""),
@@ -119,6 +122,8 @@ async def crosstrade_workspace_view(
             objective=objective or "bajar_costos",
             category=category or "TODAS",
             corridor=corridor or "TODOS",
+            origin_country=origin_country or "TODOS",
+            destination_country=destination_country or "TODOS",
             q=q or "",
             sach=sach or "",
             fuente=fuente or "TODAS",
@@ -136,6 +141,8 @@ async def crosstrade_workspace_view(
             objective=objective or "dadores_ftl",
             category=category or "TODAS",
             corridor=corridor or "TODOS",
+            origin_country=origin_country or "TODOS",
+            destination_country=destination_country or "TODOS",
             q=q or "",
             fuente=fuente or "TODAS",
             equipment=equipment or "TODOS",
@@ -153,6 +160,8 @@ async def crosstrade_workspace_view(
             objective=objective or "captar_compradores",
             category=category or "TODAS",
             corridor=corridor or "TODOS",
+            origin_country=origin_country or "TODOS",
+            destination_country=destination_country or "TODOS",
             q=q or "",
             brand=brand or "",
             fuente=fuente or "TODAS",

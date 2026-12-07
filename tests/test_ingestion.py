@@ -285,10 +285,12 @@ def test_paraguay_subitems_enrichment_expo_corridor_and_ftl_calibration():
 
 @pytest.mark.anyio
 async def test_crosstrade_corridor_filter_and_mercotruck_isolation():
-    """Verifica filtro Corredor en Market/Supply/Freight con Paraguay y aislamiento total de Mercotruck."""
+    """Verifica Wizard + Workspaces multi-país y control dinámico de países en Mercotruck (/dashboard)."""
+    from app.domain.models.company import Company
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        # 1. Superadmin / CrossTrade ve corredor Paraguay en los 3 workspaces
+        # 1. Superadmin / CrossTrade: Wizard + Lookup + Workspaces con Paraguay
         sa_login = await ac.post(
             "/login",
             data={"email": "admin@crosstrade.com", "password": "ggsolutions123"},
@@ -296,25 +298,62 @@ async def test_crosstrade_corridor_filter_and_mercotruck_isolation():
         )
         ac.cookies.set(COOKIE_AUTH_NAME, sa_login.cookies[COOKIE_AUTH_NAME])
 
-        for prod, corridor in [
-            ("market", "Argentina → Paraguay"),
-            ("supply", "Paraguay → Argentina"),
-            ("freight", "Argentina → Paraguay"),
-        ]:
-            res = await ac.get(f"/crosstrade/workspace?product={prod}&corridor={corridor}")
-            assert res.status_code == 200
-            assert corridor in res.text
+        wiz = await ac.get("/radar/setup")
+        assert wiz.status_code == 200
+        assert 'name="origin_country"' in wiz.text
+        assert 'name="destination_country"' in wiz.text
+        assert "Arg ↔ Chile" not in wiz.text
 
-        # 2. Mercotruck (Matías) NUNCA ve empresas de Paraguay en /dashboard
+        lk = await ac.get("/api/v1/crosstrade/lookup", params={"q": "", "corridor": "Argentina → Paraguay", "limit": 5})
+        assert lk.status_code == 200
+        assert lk.json()["count"] > 0
+
+        for prod, params in [
+            ("market", {"corridor": "Argentina → Paraguay"}),
+            ("supply", {"origin_country": "Paraguay", "destination_country": "Argentina"}),
+            ("freight", {"corridor": "Argentina → Paraguay"}),
+        ]:
+            res = await ac.get("/crosstrade/workspace", params={"product": prod, **params})
+            assert res.status_code == 200
+            assert "🇵🇾" in res.text
+            assert "Comprador Chile" not in res.text
+            assert "Arg a Chile" not in res.text
+
+        # 2. Mercotruck (Matías) con Paraguay habilitado en data_scope -> ve camiones FTL de Paraguay
         m_login = await ac.post(
             "/login",
             data={"email": "mpalomino@mercotruck.com", "password": "Mercotruck2026!"},
             follow_redirects=False,
         )
         ac.cookies.set(COOKIE_AUTH_NAME, m_login.cookies[COOKIE_AUTH_NAME])
-        dash_py = await ac.get("/dashboard?search=PARAGUAY+REFRESCOS")
+
+        dash_py = await ac.get("/dashboard", params={"corridor": "Argentina → Paraguay", "search": "PARAGUAY REFRESCOS"})
         assert dash_py.status_code == 200
-        assert "PARAGUAY REFRESCOS SA" not in dash_py.text
+        assert "PARAGUAY REFRESCOS SA" in dash_py.text
+        assert "🇵🇾" in dash_py.text
+
+        # 3. Si Superadmin quita Paraguay del data_scope de Mercotruck, deja de verlo de inmediato
+        sync_db = SyncSessionLocal()
+        orig_countries = None
+        try:
+            comp1 = sync_db.query(Company).filter(Company.id == 1).first()
+            orig_countries = list((comp1.rules or {}).get("data_scope", {}).get("countries", ["Argentina", "Chile", "Paraguay"]))
+            r_tmp = dict(comp1.rules or {})
+            r_tmp["data_scope"] = {"countries": ["Argentina", "Chile"], "transport_modes": ["CARRETERO-TERRESTRE"]}
+            comp1.rules = r_tmp
+            sync_db.commit()
+
+            dash_no_py = await ac.get("/dashboard", params={"search": "PARAGUAY REFRESCOS"})
+            assert dash_no_py.status_code == 200
+            assert "PARAGUAY REFRESCOS SA" not in dash_no_py.text
+        finally:
+            comp1 = sync_db.query(Company).filter(Company.id == 1).first()
+            if comp1 and orig_countries is not None:
+                r_rest = dict(comp1.rules or {})
+                r_rest["data_scope"] = {"countries": orig_countries, "transport_modes": ["CARRETERO-TERRESTRE"]}
+                comp1.rules = r_rest
+                sync_db.commit()
+            sync_db.close()
 
 
 @pytest.mark.anyio

@@ -35,12 +35,12 @@
       </p>
     </div>
     <div class="ct-ws-dir-toggle" role="group" aria-label="Sentido comercial">
-      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=IMPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
-         class="ct-dir-btn {% if ws.filters.fuente == 'IMPO' %}active{% endif %}">🇦🇷 → 🇨🇱 Arg a Chile</a>
-      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=EXPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
-         class="ct-dir-btn {% if ws.filters.fuente == 'EXPO' %}active{% endif %}">🇨🇱 → 🇦🇷 Chile a Arg</a>
-      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=TODAS{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
-         class="ct-dir-btn {% if ws.filters.fuente == 'TODAS' %}active{% endif %}">Ambos</a>
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=IMPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'IMPO' %}active{% endif %}">📥 Importaciones (IMPO)</a>
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=EXPO{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'EXPO' %}active{% endif %}">📤 Exportaciones (EXPO)</a>
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&target_price={{ ws.filters.target_price }}&fuente=TODAS{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-dir-btn {% if ws.filters.fuente == 'TODAS' %}active{% endif %}">Ambas</a>
     </div>
   </header>
 
@@ -87,11 +87,31 @@
     {% if ws.client_name %}<input type="hidden" name="client_name" value="{{ ws.client_name }}">{% endif %}
 
     <div class="ct-f-group">
-      <label for="mCorridor">Corredor / País</label>
+      <label for="mCorridor">Corredor</label>
       <select id="mCorridor" name="corridor" class="select-field">
         <option value="TODOS" {% if ws.filters.corridor == 'TODOS' %}selected{% endif %}>🌎 Todos los corredores</option>
         {% for cr in ws.corridors %}
           <option value="{{ cr }}" {% if ws.filters.corridor == cr %}selected{% endif %}>{{ cr }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group">
+      <label for="mOrigC">País Origen (Expo)</label>
+      <select id="mOrigC" name="origin_country" class="select-field">
+        <option value="TODOS" {% if ws.filters.origin_country == 'TODOS' %}selected{% endif %}>Todos</option>
+        {% for oc in ws.origin_countries %}
+          <option value="{{ oc }}" {% if ws.filters.origin_country == oc %}selected{% endif %}>{{ oc }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="ct-f-group">
+      <label for="mDestC">País Destino (Impo)</label>
+      <select id="mDestC" name="destination_country" class="select-field">
+        <option value="TODOS" {% if ws.filters.destination_country == 'TODOS' %}selected{% endif %}>Todos</option>
+        {% for dc in ws.destination_countries %}
+          <option value="{{ dc }}" {% if ws.filters.destination_country == dc %}selected{% endif %}>{{ dc }}</option>
         {% endfor %}
       </select>
     </div>
@@ -129,7 +149,7 @@
 
     <div class="ct-f-actions">
       <button type="submit" class="btn-primary ct-btn-ws">Aplicar</button>
-      {% if ws.filters.q or ws.filters.brand or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.corridor != 'TODOS' %}
+      {% if ws.filters.q or ws.filters.brand or ws.filters.target_price or ws.filters.category != 'TODAS' or ws.filters.corridor != 'TODOS' or ws.filters.origin_country != 'TODOS' or ws.filters.destination_country != 'TODOS' %}
         <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}" class="btn-secondary-apple">Limpiar</a>
       {% endif %}
     </div>
@@ -141,12 +161,12 @@
     <div class="ct-ribbon-head">
       <span>🏷️ Marcas líderes en este nicho (click para filtrar):</span>
       {% if ws.filters.brand %}
-        <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}" class="ct-ribbon-clear">✕ Quitar filtro marca "{{ ws.filters.brand }}"</a>
+        <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}" class="ct-ribbon-clear">✕ Quitar filtro marca "{{ ws.filters.brand }}"</a>
       {% endif %}
     </div>
     <div class="ct-ribbon-pills">
       {% for b in ws.top_brands %}
-      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&brand={{ '' if b.active else b.name|urlencode }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+      <a href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ ws.filters.q|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&brand={{ '' if b.active else b.name|urlencode }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
          class="ct-ribbon-pill {% if b.active %}active{% endif %}">
         <strong>{{ b.name }}</strong>
         <span>{{ b.med_fob_kg_str }}</span>
@@ -188,6 +208,7 @@
             <th scope="row" class="ct-col-company">
               <div class="ct-comp-name">{{ item.name }}</div>
               <div class="ct-comp-meta">
+                <span class="ct-badge-soft">{{ item.corridor_badge }}</span>
                 <span class="ct-badge-soft">{{ item.role_badge }}</span>
                 <span>{{ item.category }}</span>
                 <span class="ct-mono">{{ item.tax_id }}</span>
@@ -293,11 +314,11 @@
     {% if ws.total_pages > 1 %}
     <nav class="ct-pagination" aria-label="Paginación">
       {% if ws.page > 1 %}
-        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page - 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">← Anterior</a>
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page - 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">← Anterior</a>
       {% endif %}
       <span>Página {{ ws.page }} de {{ ws.total_pages }}</span>
       {% if ws.page < ws.total_pages %}
-        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page + 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">Siguiente →</a>
+        <a class="btn-secondary-apple" href="/crosstrade/workspace?product=market&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ ws.filters.q|urlencode }}&brand={{ ws.filters.brand|urlencode }}&fuente={{ ws.filters.fuente }}&target_price={{ ws.filters.target_price }}&sort_by={{ ws.filters.sort_by }}&page={{ ws.page + 1 }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}">Siguiente →</a>
       {% endif %}
     </nav>
     {% endif %}

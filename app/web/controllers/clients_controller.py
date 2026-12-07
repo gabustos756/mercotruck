@@ -34,6 +34,8 @@ from app.domain.models.company import Company, PlanTier, SubscriptionStatus
 from app.domain.models.user import User, UserRole
 from app.domain.models.tariff import MercotruckTariff
 from app.domain.models.tenant_entities import TenantPortfolioClient, TenantProduct, TenantCrmDeal
+from app.domain.models.shipment import SofttradeShipment
+from app.domain.services.crosstrade_intel import COUNTRY_FLAGS
 from app.domain.services.module_registry import (
     MODULES_REGISTRY,
     list_modules,
@@ -254,6 +256,30 @@ async def _render_client_detail(
         select(func.count(TenantCrmDeal.id)).where(TenantCrmDeal.company_id == company_id)
     )).scalar_one()
 
+    # Conteo de despachos por país en DB para mostrar checkboxes informativos de alcance
+    orig_counts = dict((await db.execute(
+        select(SofttradeShipment.origin_country, func.count(SofttradeShipment.id))
+        .where(SofttradeShipment.origin_country.isnot(None))
+        .group_by(SofttradeShipment.origin_country)
+    )).all())
+    dest_counts = dict((await db.execute(
+        select(SofttradeShipment.destination_country, func.count(SofttradeShipment.id))
+        .where(SofttradeShipment.destination_country.isnot(None))
+        .group_by(SofttradeShipment.destination_country)
+    )).all())
+    base_countries = ["Argentina", "Chile", "Paraguay", "Brasil", "Uruguay", "Perú", "Bolivia"]
+    for c_k in list(orig_counts.keys()) + list(dest_counts.keys()):
+        if c_k and c_k not in base_countries:
+            base_countries.append(c_k)
+    countries_catalog = [
+        {
+            "name": c_name,
+            "flag": COUNTRY_FLAGS.get(c_name, "🌎"),
+            "ops_count": int(orig_counts.get(c_name, 0)) + int(dest_counts.get(c_name, 0)),
+        }
+        for c_name in base_countries
+    ]
+
     valid_tabs = ["reglas", "cartera", "usuarios"]
     if caps["tariffs"]:
         valid_tabs.append("tarifas")
@@ -274,6 +300,7 @@ async def _render_client_detail(
             "enabled_modules": mods,
             "modules_meta": [MODULES_REGISTRY[m] for m in mods if m in MODULES_REGISTRY],
             "all_modules": list_modules(),
+            "countries_catalog": countries_catalog,
             "caps": caps,
             "rules": comp.rules,
             "users": users,
@@ -357,6 +384,7 @@ async def update_client_settings(
     use_custom_tariffs: Optional[str] = Form(None),
     use_legacy_freight_engine: Optional[str] = Form(None),
     audit_aladi: Optional[str] = Form(None),
+    countries_list: List[str] = Form(default=[]),
     countries: Optional[str] = Form(None),
     return_to: str = Form(""),
     current_user: User = Depends(get_current_user_web),
@@ -415,8 +443,11 @@ async def update_client_settings(
         sp["audit_aladi"] = audit_aladi == "on"
         rules["supply"] = sp
 
-    if countries is not None and is_superadmin(current_user):
-        c_list = [c.strip() for c in countries.split(",") if c.strip()]
+    if is_superadmin(current_user) and (countries_list or countries is not None):
+        if countries_list:
+            c_list = [c.strip() for c in countries_list if c.strip()]
+        else:
+            c_list = [c.strip() for c in (countries or "").split(",") if c.strip()]
         rules["data_scope"] = {
             "countries": c_list or ["Argentina", "Chile"],
             "transport_modes": rules.get("data_scope", {}).get("transport_modes", ["CARRETERO-TERRESTRE"]),

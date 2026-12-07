@@ -21,6 +21,7 @@ from app.domain.models.prospect import Prospect
 from app.domain.models.shipment import SofttradeShipment
 from app.domain.services.entity_linker import normalize_incoterm_code
 from app.domain.services.geo_service import get_coords
+from app.domain.services.crosstrade_intel import COUNTRY_FLAGS, format_corridor_badge
 from app.domain.services.merchandise_service import (
     VERTICAL_1_ALIMENTOS_CATEGORIES,
     VERTICAL_2_INDUSTRIA_CATEGORIES,
@@ -299,6 +300,8 @@ def _filter_base_rows(
     fuente: str = "TODAS",
     category: str = "TODAS",
     corridor: str = "TODOS",
+    origin_country: str = "TODOS",
+    destination_country: str = "TODOS",
     q: str = "",
     brand: str = "",
     sach: str = "",
@@ -308,16 +311,20 @@ def _filter_base_rows(
     f_up = (fuente or "TODAS").upper().strip()
     cat_clean = (category or "TODAS").strip()
     corr_clean = (corridor or "TODOS").strip()
+    orig_c_clean = (origin_country or "TODOS").strip()
+    dest_c_clean = (destination_country or "TODOS").strip()
     q_low = (q or "").strip().lower()
     b_up = (brand or "").strip().upper()
     s_clean = (sach or "").strip()
     eq_up = (equipment or "TODOS").upper().strip()
 
-    # Apply product's natural vertical only when no explicit category, corridor or search narrows it down
+    # Apply product's natural vertical only when no explicit category, corridor/country or search narrows it down
     apply_default_vert = bool(
         default_vertical
         and cat_clean in ("", "TODAS")
         and corr_clean in ("", "TODOS")
+        and orig_c_clean in ("", "TODOS")
+        and dest_c_clean in ("", "TODOS")
         and not q_low
         and not b_up
         and not s_clean
@@ -329,6 +336,12 @@ def _filter_base_rows(
             continue
         if corr_clean and corr_clean.upper() != "TODOS":
             if r["corridor"].lower() != corr_clean.lower():
+                continue
+        if orig_c_clean and orig_c_clean.upper() != "TODOS":
+            if r["orig_country"].lower() != orig_c_clean.lower():
+                continue
+        if dest_c_clean and dest_c_clean.upper() != "TODOS":
+            if r["dest_country"].lower() != dest_c_clean.lower():
                 continue
         if cat_clean and cat_clean != "TODAS":
             if r["category"].lower() != cat_clean.lower():
@@ -358,6 +371,8 @@ async def build_market_workspace(
     objective: str = "captar_compradores",
     category: str = "TODAS",
     corridor: str = "TODOS",
+    origin_country: str = "TODOS",
+    destination_country: str = "TODOS",
     q: str = "",
     brand: str = "",
     fuente: str = "TODAS",
@@ -371,22 +386,30 @@ async def build_market_workspace(
     target_val = _parse_float(target_price)
 
     corridor_counts: Counter = Counter()
+    orig_c_counts: Counter = Counter()
+    dest_c_counts: Counter = Counter()
     # All categories for selector (V1 prioritized at top)
     cat_fob: Counter = Counter()
     for r in all_rows:
         cat_fob[r["category"]] += r["fob"]
         corridor_counts[r["corridor"]] += 1
+        orig_c_counts[r["orig_country"]] += 1
+        dest_c_counts[r["dest_country"]] += 1
     all_categories = sorted(
         cat_fob.keys(),
         key=lambda c: (0 if c in VERTICAL_1_ALIMENTOS_CATEGORIES else 1, -cat_fob[c]),
     )
     all_corridors = [c for c, _ in corridor_counts.most_common()]
+    all_orig_countries = [c for c, _ in orig_c_counts.most_common()]
+    all_dest_countries = [c for c, _ in dest_c_counts.most_common()]
 
     filtered = _filter_base_rows(
         all_rows,
         fuente=fuente,
         category=category,
         corridor=corridor,
+        origin_country=origin_country,
+        destination_country=destination_country,
         q=q,
         brand=brand,
         default_vertical="V1_ALIMENTOS",
@@ -438,6 +461,8 @@ async def build_market_workspace(
             "incoterms": Counter(),
             "carriers": Counter(),
             "agents": Counter(),
+            "orig_countries": Counter(),
+            "dest_countries": Counter(),
             "origins": Counter(),
             "dests": Counter(),
             "months": set(),
@@ -456,6 +481,8 @@ async def build_market_workspace(
         pa["freight"] += r["freight"]
         pa["kg"] += r["kg"]
         pa["fuentes"][r["fuente"]] += 1
+        pa["orig_countries"][r["orig_country"]] += 1
+        pa["dest_countries"][r["dest_country"]] += 1
         pa["categories"][r["category"]] += 1
         if r["product"] not in ("MERCADERIA GENERAL", "MERCADERÍA GENERAL"):
             pa["products"][r["product"]] += 1
@@ -560,13 +587,21 @@ async def build_market_workspace(
         band_max_ref = max(band_min_ref + 0.5, niche_p75_fob * 1.6) if niche_p75_fob > 0 else 5.0
         pos_pct = max(4, min(96, int(((med_fob - band_min_ref) / (band_max_ref - band_min_ref)) * 100))) if med_fob > 0 else 0
 
+        top_orig_c = pa["orig_countries"].most_common(1)[0][0] if pa["orig_countries"] else "Argentina"
+        top_dest_c = pa["dest_countries"].most_common(1)[0][0] if pa["dest_countries"] else "Chile"
+        f_orig = COUNTRY_FLAGS.get(top_orig_c, "🌎")
+        f_dest = COUNTRY_FLAGS.get(top_dest_c, "🌎")
+
         items.append({
             "id": pa["id"],
             "name": pa["name"],
             "trade_name": pa["trade_name"],
             "tax_id": pa["tax_id"],
             "fuente": top_fuente,
-            "role_badge": "Comprador Chile" if top_fuente == "IMPO" else "Exportador Chile",
+            "origin_country": top_orig_c,
+            "destination_country": top_dest_c,
+            "corridor_badge": f"{f_orig}→{f_dest} {top_orig_c} → {top_dest_c}",
+            "role_badge": f"{f_dest} Importador {top_dest_c}" if top_fuente == "IMPO" else f"{f_orig} Exportador {top_orig_c}",
             "category": top_cat,
             "primary_product": top_prod,
             "top_products": [x[0] for x in pa["products"].most_common(4)],
@@ -640,9 +675,13 @@ async def build_market_workspace(
         "top_brands": top_brands,
         "categories": all_categories,
         "corridors": all_corridors,
+        "origin_countries": all_orig_countries,
+        "destination_countries": all_dest_countries,
         "filters": {
             "category": category or "TODAS",
             "corridor": corridor or "TODOS",
+            "origin_country": origin_country or "TODOS",
+            "destination_country": destination_country or "TODOS",
             "q": q or "",
             "brand": brand or "",
             "fuente": fuente or "TODAS",
@@ -674,6 +713,8 @@ async def build_supply_workspace(
     objective: str = "bajar_costos",
     category: str = "TODAS",
     corridor: str = "TODOS",
+    origin_country: str = "TODOS",
+    destination_country: str = "TODOS",
     q: str = "",
     sach: str = "",
     fuente: str = "TODAS",
@@ -689,21 +730,29 @@ async def build_supply_workspace(
     target_val = _parse_float(target_price)  # USD / ton CIF
 
     corridor_counts: Counter = Counter()
+    orig_c_counts: Counter = Counter()
+    dest_c_counts: Counter = Counter()
     cat_fob: Counter = Counter()
     for r in all_rows:
         cat_fob[r["category"]] += r["fob"]
         corridor_counts[r["corridor"]] += 1
+        orig_c_counts[r["orig_country"]] += 1
+        dest_c_counts[r["dest_country"]] += 1
     all_categories = sorted(
         cat_fob.keys(),
         key=lambda c: (0 if c in VERTICAL_2_INDUSTRIA_CATEGORIES else 1, -cat_fob[c]),
     )
     all_corridors = [c for c, _ in corridor_counts.most_common()]
+    all_orig_countries = [c for c, _ in orig_c_counts.most_common()]
+    all_dest_countries = [c for c, _ in dest_c_counts.most_common()]
 
     filtered = _filter_base_rows(
         all_rows,
         fuente=fuente,
         category=category,
         corridor=corridor,
+        origin_country=origin_country,
+        destination_country=destination_country,
         q=q,
         sach=sach,
         equipment=equipment,
@@ -761,6 +810,8 @@ async def build_supply_workspace(
             "trade_name": r["trade_name"],
             "tax_id": r["tax_id"],
             "fuentes": Counter(),
+            "orig_countries": Counter(),
+            "dest_countries": Counter(),
             "categories": Counter(),
             "products": Counter(),
             "brands": Counter(),
@@ -771,6 +822,8 @@ async def build_supply_workspace(
             "equips": Counter(),
             "carriers": Counter(),
             "agents": Counter(),
+            "orig_countries": Counter(),
+            "dest_countries": Counter(),
             "origins": Counter(),
             "dests": Counter(),
             "ops": 0,
@@ -798,6 +851,8 @@ async def build_supply_workspace(
             pa["aladi_ops"] += 1
         pa["kg"] += r["kg"]
         pa["fuentes"][r["fuente"]] += 1
+        pa["orig_countries"][r["orig_country"]] += 1
+        pa["dest_countries"][r["dest_country"]] += 1
         pa["categories"][r["category"]] += 1
         if r["product"] not in ("MERCADERIA GENERAL", "MERCADERÍA GENERAL"):
             pa["products"][r["product"]] += 1
@@ -899,12 +954,18 @@ async def build_supply_workspace(
                 "med_cif_tn_str": f"USD {fmt_int_es(s_m)}/tn" if s_m > 0 else "—",
             })
 
+        top_orig_c = pa["orig_countries"].most_common(1)[0][0] if pa.get("orig_countries") else "Argentina"
+        top_dest_c = pa["dest_countries"].most_common(1)[0][0] if pa.get("dest_countries") else "Chile"
+        f_orig = COUNTRY_FLAGS.get(top_orig_c, "🌎")
+        f_dest = COUNTRY_FLAGS.get(top_dest_c, "🌎")
+
         items.append({
             "id": pa["id"],
             "name": pa["name"],
             "trade_name": pa["trade_name"],
             "tax_id": pa["tax_id"],
             "fuente": top_fuente,
+            "corridor_badge": f"{f_orig}→{f_dest} {top_orig_c} → {top_dest_c}",
             "category": top_cat,
             "primary_product": top_prod,
             "primary_sach": top_sach,
@@ -980,9 +1041,13 @@ async def build_supply_workspace(
         "top_sachs": top_sachs,
         "categories": all_categories,
         "corridors": all_corridors,
+        "origin_countries": all_orig_countries,
+        "destination_countries": all_dest_countries,
         "filters": {
             "category": category or "TODAS",
             "corridor": corridor or "TODOS",
+            "origin_country": origin_country or "TODOS",
+            "destination_country": destination_country or "TODOS",
             "q": q or "",
             "sach": sach or "",
             "fuente": fuente or "TODAS",
@@ -1018,6 +1083,8 @@ async def build_freight_workspace(
     objective: str = "dadores_ftl",
     category: str = "TODAS",
     corridor: str = "TODOS",
+    origin_country: str = "TODOS",
+    destination_country: str = "TODOS",
     q: str = "",
     fuente: str = "TODAS",
     equipment: str = "TODOS",
@@ -1033,13 +1100,19 @@ async def build_freight_workspace(
     target_val = _parse_float(target_price)  # USD / truck
 
     corridor_counts: Counter = Counter()
+    orig_c_counts: Counter = Counter()
+    dest_c_counts: Counter = Counter()
     cat_trucks: Counter = Counter()
     for r in all_rows:
         if r["is_ftl"]:
             cat_trucks[r["category"]] += r["trucks"]
             corridor_counts[r["corridor"]] += r["trucks"]
+            orig_c_counts[r["orig_country"]] += r["trucks"]
+            dest_c_counts[r["dest_country"]] += r["trucks"]
     all_categories = [c for c, _ in cat_trucks.most_common()]
     all_corridors = [c for c, _ in corridor_counts.most_common()]
+    all_orig_countries = [c for c, _ in orig_c_counts.most_common()]
+    all_dest_countries = [c for c, _ in dest_c_counts.most_common()]
 
     # Only FTL road freight rows for CrossTrade Freight
     ftl_rows = [r for r in all_rows if r["is_ftl"] and r["trucks"] > 0]
@@ -1048,6 +1121,8 @@ async def build_freight_workspace(
         fuente=fuente,
         category=category,
         corridor=corridor,
+        origin_country=origin_country,
+        destination_country=destination_country,
         q=q,
         equipment=equipment,
         default_vertical=None,
@@ -1097,6 +1172,8 @@ async def build_freight_workspace(
             "trade_name": r["trade_name"],
             "tax_id": r["tax_id"],
             "fuentes": Counter(),
+            "orig_countries": Counter(),
+            "dest_countries": Counter(),
             "categories": Counter(),
             "products": Counter(),
             "equips": Counter(),
@@ -1121,6 +1198,8 @@ async def build_freight_workspace(
         pa["freight"] += r["freight"]
         pa["kg"] += r["kg"]
         pa["fuentes"][r["fuente"]] += 1
+        pa["orig_countries"][r["orig_country"]] += 1
+        pa["dest_countries"][r["dest_country"]] += 1
         pa["categories"][r["category"]] += 1
         if r["product"] not in ("MERCADERIA GENERAL", "MERCADERÍA GENERAL"):
             pa["products"][r["product"]] += 1
@@ -1215,13 +1294,18 @@ async def build_freight_workspace(
                 "med_fpt_str": f"USD {fmt_int_es(lm)}/cam" if lm > 0 else "—",
             })
 
+        top_orig_c = pa["orig_countries"].most_common(1)[0][0] if pa.get("orig_countries") else "Argentina"
+        top_dest_c = pa["dest_countries"].most_common(1)[0][0] if pa.get("dest_countries") else "Chile"
+        f_orig = COUNTRY_FLAGS.get(top_orig_c, "🌎")
+        f_dest = COUNTRY_FLAGS.get(top_dest_c, "🌎")
+
         items.append({
             "id": pa["id"],
             "name": pa["name"],
             "trade_name": pa["trade_name"],
             "tax_id": pa["tax_id"],
             "fuente": top_fuente,
-            "direction_badge": "🇦🇷→🇨🇱 Arg a Chile" if top_fuente == "IMPO" else "🇨🇱→🇦🇷 Retorno Chile",
+            "direction_badge": f"{f_orig}→{f_dest} {top_orig_c} → {top_dest_c}",
             "category": top_cat,
             "equipment": top_equip,
             "stowage": pa["stowages"].most_common(1)[0][0] if pa["stowages"] else "Estándar",
@@ -1294,9 +1378,13 @@ async def build_freight_workspace(
         "top_lanes": top_lanes,
         "categories": all_categories,
         "corridors": all_corridors,
+        "origin_countries": all_orig_countries,
+        "destination_countries": all_dest_countries,
         "filters": {
             "category": category or "TODAS",
             "corridor": corridor or "TODOS",
+            "origin_country": origin_country or "TODOS",
+            "destination_country": destination_country or "TODOS",
             "q": q or "",
             "fuente": fuente or "TODAS",
             "equipment": equipment or "TODOS",

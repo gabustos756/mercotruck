@@ -3050,10 +3050,12 @@ dialog.mp-dialog[open] {
   transition: all 0.14s ease;
 }
 
-.ct-quick-chip:hover {
+.ct-quick-chip:hover,
+.ct-quick-chip.active {
   background: #083A47;
   color: #FFFFFF;
   border-color: #083A47;
+  box-shadow: 0 2px 6px rgba(8, 58, 71, 0.22);
 }
 
 .ct-lookup-status {

@@ -26,6 +26,25 @@ _CT_INDEX_TIME: float = 0.0
 _CT_INDEX_TTL: float = 3600.0
 _CT_INGEST_VER: int = -1
 
+COUNTRY_FLAGS: Dict[str, str] = {
+    "Argentina": "🇦🇷",
+    "Chile": "🇨🇱",
+    "Paraguay": "🇵🇾",
+    "Brasil": "🇧🇷",
+    "Uruguay": "🇺🇾",
+    "Perú": "🇵🇪",
+    "Bolivia": "🇧🇴",
+    "Colombia": "🇨🇴",
+    "Ecuador": "🇪🇨",
+    "México": "🇲🇽",
+}
+
+
+def format_corridor_badge(orig: str, dest: str) -> str:
+    f1 = COUNTRY_FLAGS.get(orig, "🌎")
+    f2 = COUNTRY_FLAGS.get(dest, "🌎")
+    return f"{f1} {orig} → {f2} {dest}"
+
 
 def clear_crosstrade_index_cache():
     global _CT_INDEX_CACHE, _CT_INDEX_TIME, _CT_INGEST_VER
@@ -67,6 +86,9 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
     by_carrier: Dict[str, Dict[str, Any]] = {}
     by_category: Dict[str, Dict[str, Any]] = {}
     by_country_pair: Counter = Counter()
+    by_country_pair_meta: Dict[str, Dict[str, Any]] = {}
+    orig_countries_counter: Counter = Counter()
+    dest_countries_counter: Counter = Counter()
     by_transport_mode: Counter = Counter()
 
     for s in shipments:
@@ -92,8 +114,24 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
         orig_c = (getattr(s, "origin_country", None) or ("Argentina" if fuente == "IMPO" else "Chile")).strip()
         dest_c = (getattr(s, "destination_country", None) or ("Chile" if fuente == "IMPO" else "Argentina")).strip()
         via = (getattr(s, "transport_mode", None) or "CARRETERO-TERRESTRE").strip().upper()
+        corridor_key = f"{orig_c} → {dest_c}"
 
-        by_country_pair[f"{orig_c} → {dest_c}"] += 1
+        by_country_pair[corridor_key] += 1
+        orig_countries_counter[orig_c] += 1
+        dest_countries_counter[dest_c] += 1
+        cm = by_country_pair_meta.setdefault(corridor_key, {
+            "corridor": corridor_key,
+            "origin_country": orig_c,
+            "destination_country": dest_c,
+            "fuentes": Counter(),
+            "ops": 0,
+            "fob_usd": 0.0,
+            "trucks": 0,
+        })
+        cm["ops"] += 1
+        cm["fob_usd"] += fob
+        cm["trucks"] += trucks
+        cm["fuentes"][fuente] += 1
         by_transport_mode[via] += 1
 
         # Category aggregate
@@ -141,9 +179,15 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
             "cargo_types": Counter(),
             "origins": Counter(),
             "dests": Counter(),
+            "corridors": Counter(),
+            "orig_countries": Counter(),
+            "dest_countries": Counter(),
             "last_date": None,
         })
         pa["shipments"] += 1
+        pa["corridors"][corridor_key] += 1
+        pa["orig_countries"][orig_c] += 1
+        pa["dest_countries"][dest_c] += 1
         pa["trucks"] += trucks
         pa["fob_usd"] += fob
         pa["cif_usd"] += cif
@@ -187,8 +231,10 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
                 "sachs": Counter(),
                 "companies": Counter(),
                 "fuentes": Counter(),
+                "corridors": Counter(),
             })
             ba["shipments"] += 1
+            ba["corridors"][corridor_key] += 1
             ba["fob_usd"] += fob
             ba["kg"] += kg
             ba["categories"][cat] += 1
@@ -209,8 +255,10 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
                 "categories": Counter(),
                 "fuentes": Counter(),
                 "equipments": Counter(),
+                "corridors": Counter(),
             })
             ca["shipments"] += 1
+            ca["corridors"][corridor_key] += 1
             ca["trucks"] += trucks
             ca["freight_usd"] += flete
             ca["clients"].add(p.name)
@@ -244,11 +292,15 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
 
         aladi_pct = round((pa["aladi_count"] / max(1, pa["shipments"])) * 100)
         cat_peers = len(by_category.get(top_cat, {}).get("prospect_ids", set()))
+        top_corr = pa["corridors"].most_common(1)[0][0] if pa["corridors"] else "Argentina → Chile"
+        top_orig_c = pa["orig_countries"].most_common(1)[0][0] if pa["orig_countries"] else "Argentina"
+        top_dest_c = pa["dest_countries"].most_common(1)[0][0] if pa["dest_countries"] else "Chile"
+        corr_badge = format_corridor_badge(top_orig_c, top_dest_c)
         card = {
             "kind": "COMPANY",
             "key": str(pid),
             "title": pa["name"],
-            "subtitle": f"{role_label} · {top_cat} · {pa['tax_id']}",
+            "subtitle": f"{role_label} · {corr_badge} · {top_cat} · {pa['tax_id']}",
             "trade_name": pa["trade_name"],
             "tax_id": pa["tax_id"],
             "fuente": pa["fuente"],
@@ -256,6 +308,11 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
             "recommended_product": rec_product,
             "primary_category": top_cat,
             "vertical": vert,
+            "primary_corridor": top_corr,
+            "origin_country": top_orig_c,
+            "destination_country": top_dest_c,
+            "corridor_badge": corr_badge,
+            "corridors_list": list(pa["corridors"].keys()),
             "shipments": pa["shipments"],
             "trucks": pa["trucks"],
             "tons": round(pa["kg"] / 1000.0, 1),
@@ -283,6 +340,8 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
                 (pa["trade_name"] or "").lower(),
                 (pa["tax_id"] or "").lower(),
                 (top_cat or "").lower(),
+                top_orig_c.lower(),
+                top_dest_c.lower(),
                 " ".join((x[0] or "").lower() for x in pa["brands"].most_common(5)),
                 " ".join((x[0] or "").lower() for x in pa["sachs"].most_common(3)),
             ]),
@@ -298,16 +357,25 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
         vert = get_category_vertical(top_cat)
         fob_kg = round(ba["fob_usd"] / ba["kg"], 2) if ba["kg"] > 0 else 0.0
         cat_peers = len(by_category.get(top_cat, {}).get("prospect_ids", set()))
+        top_b_corr = ba["corridors"].most_common(1)[0][0] if ba["corridors"] else "Argentina → Chile"
+        b_parts = [p.strip() for p in top_b_corr.split("→")]
+        b_orig_c = b_parts[0] if len(b_parts) == 2 else "Argentina"
+        b_dest_c = b_parts[1] if len(b_parts) == 2 else "Chile"
         b_card = {
             "kind": "BRAND",
             "key": b_name,
             "title": b_name,
-            "subtitle": f"Marca Comercial · {top_cat} · {len(ba['companies'])} empresas",
+            "subtitle": f"Marca Comercial · {format_corridor_badge(b_orig_c, b_dest_c)} · {top_cat} · {len(ba['companies'])} empresas",
             "fuente": ba["fuentes"].most_common(1)[0][0] if ba["fuentes"] else "IMPO",
             "role_label": "Marca Detectada",
             "recommended_product": "market" if vert == "V1_ALIMENTOS" else "supply",
             "primary_category": top_cat,
             "vertical": vert,
+            "primary_corridor": top_b_corr,
+            "origin_country": b_orig_c,
+            "destination_country": b_dest_c,
+            "corridor_badge": format_corridor_badge(b_orig_c, b_dest_c),
+            "corridors_list": list(ba["corridors"].keys()),
             "shipments": ba["shipments"],
             "trucks": 0,
             "tons": round(ba["kg"] / 1000.0, 1),
@@ -340,17 +408,26 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
             continue
         top_cat = ca["categories"].most_common(1)[0][0] if ca["categories"] else "Otros"
         top_eq = ca["equipments"].most_common(1)[0][0] if ca["equipments"] else "SECO"
+        top_c_corr = ca["corridors"].most_common(1)[0][0] if ca["corridors"] else "Argentina → Chile"
+        c_parts = [p.strip() for p in top_c_corr.split("→")]
+        c_orig_c = c_parts[0] if len(c_parts) == 2 else "Argentina"
+        c_dest_c = c_parts[1] if len(c_parts) == 2 else "Chile"
         c_card = {
             "kind": "CARRIER",
             "key": c_name,
             "title": c_name,
-            "subtitle": f"Empresa de Transporte · {ca['trucks']} camiones · {len(ca['clients'])} clientes",
+            "subtitle": f"Empresa de Transporte · {format_corridor_badge(c_orig_c, c_dest_c)} · {ca['trucks']} camiones · {len(ca['clients'])} clientes",
             "fuente": ca["fuentes"].most_common(1)[0][0] if ca["fuentes"] else "TODAS",
             "role_label": "Transportista / Logística",
             "recommended_product": "freight",
             "primary_category": top_cat,
             "vertical": "V3_TRANSPORTE",
             "equipment_type": top_eq,
+            "primary_corridor": top_c_corr,
+            "origin_country": c_orig_c,
+            "destination_country": c_dest_c,
+            "corridor_badge": format_corridor_badge(c_orig_c, c_dest_c),
+            "corridors_list": list(ca["corridors"].keys()),
             "shipments": ca["shipments"],
             "trucks": ca["trucks"],
             "tons": round(ca["trucks"] * 26.5, 1),
@@ -391,6 +468,21 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
             "top_sachs": [x[0] for x in ca["sachs"].most_common(5)],
         })
 
+    corridors_catalog = []
+    for corr_k, cm in sorted(by_country_pair_meta.items(), key=lambda kv: kv[1]["ops"], reverse=True):
+        top_f = cm["fuentes"].most_common(1)[0][0] if cm["fuentes"] else "IMPO"
+        corridors_catalog.append({
+            "corridor": corr_k,
+            "origin_country": cm["origin_country"],
+            "destination_country": cm["destination_country"],
+            "fuente": top_f,
+            "flag_label": format_corridor_badge(cm["origin_country"], cm["destination_country"]),
+            "ops": cm["ops"],
+            "ops_str": _fmt_int_es(cm["ops"]),
+            "fob_str": _fmt_usd_compact(cm["fob_usd"]),
+            "trucks_str": _fmt_int_es(cm["trucks"]),
+        })
+
     _CT_INDEX_CACHE = {
         "prospect_cards": prospect_cards,
         "brand_cards": brand_cards,
@@ -401,7 +493,10 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
             "total_companies": _fmt_int_es(len(prospect_cards)),
             "total_brands": _fmt_int_es(len(by_brand)),
             "total_carriers": _fmt_int_es(len(by_carrier)),
-            "country_pairs": [k for k, _ in by_country_pair.most_common(6)],
+            "country_pairs": [k for k, _ in by_country_pair.most_common(12)],
+            "corridors_catalog": corridors_catalog,
+            "origin_countries": [k for k, _ in orig_countries_counter.most_common()],
+            "destination_countries": [k for k, _ in dest_countries_counter.most_common()],
             "transport_modes": [k for k, _ in by_transport_mode.most_common(5)],
         },
     }
@@ -410,30 +505,52 @@ async def get_crosstrade_index(db: AsyncSession, force_reload: bool = False) -> 
     return _CT_INDEX_CACHE
 
 
-async def search_crosstrade_entities(db: AsyncSession, q: str, limit: int = 12) -> List[Dict[str, Any]]:
-    """Busca en vivo Empresas Comex, Marcas Comerciales y Empresas de Transporte."""
+async def search_crosstrade_entities(
+    db: AsyncSession,
+    q: str,
+    limit: int = 12,
+    corridor: str = "TODOS",
+) -> List[Dict[str, Any]]:
+    """Busca en vivo Empresas Comex, Marcas Comerciales y Empresas de Transporte (filtrable por corredor/país)."""
     idx = await get_crosstrade_index(db)
     term = (q or "").strip().lower()
-    if len(term) < 2:
+    corr_clean = (corridor or "TODOS").strip()
+    filter_corr = bool(corr_clean and corr_clean.upper() != "TODOS")
+
+    if len(term) < 2 and not filter_corr:
         return []
+
+    def _matches_corr(card: Dict[str, Any]) -> bool:
+        if not filter_corr:
+            return True
+        c_list = card.get("corridors_list") or [card.get("primary_corridor", "")]
+        return any(c.lower() == corr_clean.lower() for c in c_list)
 
     matches: List[Dict[str, Any]] = []
 
     # 1. Empresas (Importadores / Exportadores)
     for card in idx["prospect_cards"].values():
-        if term in card["_search"]:
+        if not _matches_corr(card):
+            continue
+        if not term:
+            matches.append((70, card["fob_usd"], card))
+        elif term in card["_search"]:
             score = 100 if card["title"].lower().startswith(term) else (80 if term in card["title"].lower() else 50)
             matches.append((score, card["fob_usd"], card))
 
     # 2. Marcas comerciales
     for card in idx["brand_cards"].values():
-        if term in card["title"].lower():
+        if not _matches_corr(card):
+            continue
+        if term and term in card["title"].lower():
             score = 95 if card["title"].lower().startswith(term) else 70
             matches.append((score, card["fob_usd"], card))
 
     # 3. Empresas de transporte
     for card in idx["carrier_cards"].values():
-        if term in card["title"].lower():
+        if not _matches_corr(card):
+            continue
+        if term and term in card["title"].lower():
             score = 90 if card["title"].lower().startswith(term) else 65
             matches.append((score, card["fob_usd"], card))
 

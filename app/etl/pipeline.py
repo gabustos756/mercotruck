@@ -399,7 +399,7 @@ def create_default_users(db: Session):
             "radio_cercano_km": 100,
         },
         "data_scope": {
-            "countries": ["Argentina", "Chile"],
+            "countries": ["Argentina", "Chile", "Paraguay"],
             "transport_modes": ["CARRETERO-TERRESTRE"],
         },
     }

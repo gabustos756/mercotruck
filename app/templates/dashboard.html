@@ -58,19 +58,19 @@
   </div>
   <div class="page-header-actions" style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
     <div class="direction-segmented" role="group" aria-label="Separación de Operación por Sentido">
-      <a href="/dashboard?vertical={{ active_vertical }}&fuente=IMPO&client_filter={{ filters.client_filter }}&equipment={{ filters.equipment }}"
+      <a href="/dashboard?vertical={{ active_vertical }}&fuente=IMPO&corridor={{ filters.corridor|urlencode }}&origin_country={{ filters.origin_country|urlencode }}&destination_country={{ filters.destination_country|urlencode }}&client_filter={{ filters.client_filter }}&equipment={{ filters.equipment }}"
          class="dir-seg-btn {% if filters.fuente == 'IMPO' %}active{% endif %}"
-         data-calc-title="Operación Exportación Argentina → Chile (IMPO CL)"
-         data-calc-tip="Filtra exclusivamente cargas que salen de plantas en Argentina hacia Chile. Aplica detección de aduanas interiores argentinas (052 Rosario, 093 Villa María, 088 Deheza, etc.).">
-        🇦🇷 → 🇨🇱 Arg a Chile ({{ stats.impo_count }})
+         data-calc-title="Operación Importaciones / Ida (IMPO)"
+         data-calc-tip="Filtra exclusivamente cargas de ida (ej. Argentina → Chile, Argentina → Paraguay) hacia los mercados destino habilitados para tu empresa.">
+        📥 Ida / Impo ({{ stats.impo_count }})
       </a>
-      <a href="/dashboard?vertical={{ active_vertical }}&fuente=EXPO&client_filter={{ filters.client_filter }}&equipment={{ filters.equipment }}"
+      <a href="/dashboard?vertical={{ active_vertical }}&fuente=EXPO&corridor={{ filters.corridor|urlencode }}&origin_country={{ filters.origin_country|urlencode }}&destination_country={{ filters.destination_country|urlencode }}&client_filter={{ filters.client_filter }}&equipment={{ filters.equipment }}"
          class="dir-seg-btn {% if filters.fuente == 'EXPO' %}active{% endif %}"
-         data-calc-title="Operación Retornos Chile → Argentina (EXPO CL)"
-         data-calc-tip="Filtra exclusivamente retornos que salen desde Chile hacia Argentina. Respeta la jurisdicción aduanera chilena en paso fronterizo (Los Andes, Cardenal Samoré, Pino Hachado) sin mezclar reglas argentinas.">
-        🇨🇱 → 🇦🇷 Retornos Chile ({{ stats.expo_count }})
+         data-calc-title="Operación Retornos / Exportaciones (EXPO)"
+         data-calc-tip="Filtra exclusivamente retornos (ej. Chile → Argentina, Paraguay → Argentina) para eliminar viajes vacíos y aprovechar tráfico de vuelta.">
+        📤 Retornos / Expo ({{ stats.expo_count }})
       </a>
-      <a href="/dashboard?vertical={{ active_vertical }}&fuente=TODAS&client_filter={{ filters.client_filter }}&equipment={{ filters.equipment }}"
+      <a href="/dashboard?vertical={{ active_vertical }}&fuente=TODAS&corridor={{ filters.corridor|urlencode }}&origin_country={{ filters.origin_country|urlencode }}&destination_country={{ filters.destination_country|urlencode }}&client_filter={{ filters.client_filter }}&equipment={{ filters.equipment }}"
          class="dir-seg-btn {% if filters.fuente == 'TODAS' %}active{% endif %}">
         Ambas
       </a>
@@ -189,6 +189,36 @@
     </select>
   </div>
   {% endif %}
+
+  <div class="form-group">
+    <label for="filterCorridor">Corredor / País</label>
+    <select id="filterCorridor" name="corridor" class="select-field">
+      <option value="TODOS" {% if filters.corridor == 'TODOS' %}selected{% endif %}>🌎 Todos mis corredores</option>
+      {% for cr in available_corridors %}
+        <option value="{{ cr }}" {% if filters.corridor == cr %}selected{% endif %}>{{ cr }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="filterOrigCountry">País origen (Expo)</label>
+    <select id="filterOrigCountry" name="origin_country" class="select-field">
+      <option value="TODOS" {% if filters.origin_country == 'TODOS' %}selected{% endif %}>Todos</option>
+      {% for oc in available_origin_countries %}
+        <option value="{{ oc }}" {% if filters.origin_country == oc %}selected{% endif %}>{{ oc }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="filterDestCountry">País destino (Impo)</label>
+    <select id="filterDestCountry" name="destination_country" class="select-field">
+      <option value="TODOS" {% if filters.destination_country == 'TODOS' %}selected{% endif %}>Todos</option>
+      {% for dc in available_dest_countries %}
+        <option value="{{ dc }}" {% if filters.destination_country == dc %}selected{% endif %}>{{ dc }}</option>
+      {% endfor %}
+    </select>
+  </div>
 
   <div class="form-group">
     <label for="filterOrigin">Origen real</label>
@@ -413,7 +443,10 @@
               {% if p.trade_name %}
                 <div><span class="trade-alias-badge">Dador · {{ p.trade_name }}</span></div>
               {% endif %}
-              <div class="company-rut">RUT {{ p.tax_id }}</div>
+              <div class="company-rut">
+                {% if p.corridor_badge %}<span class="ct-badge-soft" style="font-size:0.68rem; padding:1px 6px; margin-right:4px;">{{ p.corridor_badge }}</span>{% endif %}
+                RUT/RUC {{ p.tax_id }}
+              </div>
             </td>
             <td class="td-mercaderia" data-label="Equipo & Mercadería">
               <div style="margin-bottom: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
@@ -1070,13 +1103,13 @@
 
   <div style="display: flex; gap: 0.5rem;">
     {% if page > 1 %}
-      <a href="/dashboard?vertical={{ active_vertical }}&page={{ page - 1 }}&search={{ filters.search }}&origin={{ filters.origin }}&destination={{ filters.destination }}&product={{ filters.product }}&category={{ filters.category }}&equipment={{ filters.equipment }}&fuente={{ filters.fuente }}&status={{ filters.status }}&match={{ filters.match }}&client_filter={{ filters.client_filter }}&min_trucks={{ filters.min_trucks }}" class="page-btn">
+      <a href="/dashboard?vertical={{ active_vertical }}&page={{ page - 1 }}&search={{ filters.search|urlencode }}&corridor={{ filters.corridor|urlencode }}&origin_country={{ filters.origin_country|urlencode }}&destination_country={{ filters.destination_country|urlencode }}&origin={{ filters.origin|urlencode }}&destination={{ filters.destination|urlencode }}&product={{ filters.product|urlencode }}&category={{ filters.category|urlencode }}&equipment={{ filters.equipment }}&fuente={{ filters.fuente }}&status={{ filters.status }}&match={{ filters.match }}&client_filter={{ filters.client_filter }}&season={{ filters.season }}&period_month={{ filters.period_month }}&tariff_batch_id={{ filters.tariff_batch_id }}&min_trucks={{ filters.min_trucks }}" class="page-btn">
         &laquo; Anterior
       </a>
     {% endif %}
 
     {% if page < total_pages %}
-      <a href="/dashboard?vertical={{ active_vertical }}&page={{ page + 1 }}&search={{ filters.search }}&origin={{ filters.origin }}&destination={{ filters.destination }}&product={{ filters.product }}&category={{ filters.category }}&equipment={{ filters.equipment }}&fuente={{ filters.fuente }}&status={{ filters.status }}&match={{ filters.match }}&client_filter={{ filters.client_filter }}&min_trucks={{ filters.min_trucks }}" class="page-btn">
+      <a href="/dashboard?vertical={{ active_vertical }}&page={{ page + 1 }}&search={{ filters.search|urlencode }}&corridor={{ filters.corridor|urlencode }}&origin_country={{ filters.origin_country|urlencode }}&destination_country={{ filters.destination_country|urlencode }}&origin={{ filters.origin|urlencode }}&destination={{ filters.destination|urlencode }}&product={{ filters.product|urlencode }}&category={{ filters.category|urlencode }}&equipment={{ filters.equipment }}&fuente={{ filters.fuente }}&status={{ filters.status }}&match={{ filters.match }}&client_filter={{ filters.client_filter }}&season={{ filters.season }}&period_month={{ filters.period_month }}&tariff_batch_id={{ filters.tariff_batch_id }}&min_trucks={{ filters.min_trucks }}" class="page-btn">
         Siguiente &raquo;
       </a>
     {% endif %}
