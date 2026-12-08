@@ -163,20 +163,6 @@
     </div>
   </form>
 
-  <!-- Interactive Corridor & Cargo Atlas -->
-  {% set atlas_id = 'frtAtlas' %}
-  {% set atlas_mode = 'freight' %}
-  {% set atlas_form_id = 'ctFreightFilterForm' %}
-  {% set atlas_ftl_only = 'true' %}
-  {% set atlas_corridor = ws.filters.corridor %}
-  {% set atlas_orig_country = ws.filters.origin_country %}
-  {% set atlas_dest_country = ws.filters.destination_country %}
-  {% set atlas_fuente = ws.filters.fuente %}
-  {% set atlas_category = ws.filters.category %}
-  {% set atlas_equipment = ws.filters.equipment %}
-  {% set atlas_q = ws.filters.q %}
-  {% include "partials/_corridor_map.html" %}
-
   <!-- Top Corridors / Lanes Ribbon -->
   {% if ws.top_lanes %}
   <div class="ct-ribbon-card">

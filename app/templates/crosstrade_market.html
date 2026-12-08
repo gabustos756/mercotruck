@@ -155,19 +155,6 @@
     </div>
   </form>
 
-  <!-- Interactive Corridor & Cargo Atlas -->
-  {% set atlas_id = 'mktAtlas' %}
-  {% set atlas_mode = 'market' %}
-  {% set atlas_form_id = 'ctMarketFilterForm' %}
-  {% set atlas_ftl_only = 'false' %}
-  {% set atlas_corridor = ws.filters.corridor %}
-  {% set atlas_orig_country = ws.filters.origin_country %}
-  {% set atlas_dest_country = ws.filters.destination_country %}
-  {% set atlas_fuente = ws.filters.fuente %}
-  {% set atlas_category = ws.filters.category %}
-  {% set atlas_q = ws.filters.q %}
-  {% include "partials/_corridor_map.html" %}
-
   <!-- Top Brands Ribbon -->
   {% if ws.top_brands %}
   <div class="ct-ribbon-card">

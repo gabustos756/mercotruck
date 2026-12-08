@@ -343,20 +343,6 @@
   </div>
 </form>
 
-<!-- Interactive Corridor & Cargo Atlas (Mercotruck) -->
-{% set atlas_id = 'dashAtlas' %}
-{% set atlas_mode = 'dashboard' %}
-{% set atlas_form_id = 'dashboardFilterForm' %}
-{% set atlas_ftl_only = 'true' %}
-{% set atlas_corridor = filters.corridor %}
-{% set atlas_orig_country = filters.origin_country %}
-{% set atlas_dest_country = filters.destination_country %}
-{% set atlas_fuente = filters.fuente %}
-{% set atlas_category = filters.category %}
-{% set atlas_equipment = filters.equipment %}
-{% set atlas_q = filters.search %}
-{% include "partials/_corridor_map.html" %}
-
 <!-- Main Decision Table -->
 <div class="table-card">
   <div class="table-container">

@@ -165,20 +165,6 @@
     </div>
   </form>
 
-  <!-- Interactive Corridor & Cargo Atlas -->
-  {% set atlas_id = 'supAtlas' %}
-  {% set atlas_mode = 'supply' %}
-  {% set atlas_form_id = 'ctSupplyFilterForm' %}
-  {% set atlas_ftl_only = 'false' %}
-  {% set atlas_corridor = ws.filters.corridor %}
-  {% set atlas_orig_country = ws.filters.origin_country %}
-  {% set atlas_dest_country = ws.filters.destination_country %}
-  {% set atlas_fuente = ws.filters.fuente %}
-  {% set atlas_category = ws.filters.category %}
-  {% set atlas_equipment = ws.filters.equipment %}
-  {% set atlas_q = ws.filters.q %}
-  {% include "partials/_corridor_map.html" %}
-
   <!-- Top SACH Tariff Positions Ribbon -->
   {% if ws.top_sachs %}
   <div class="ct-ribbon-card">

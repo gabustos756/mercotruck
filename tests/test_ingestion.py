@@ -523,17 +523,18 @@ async def test_corridor_map_routes_api_and_embedded_atlas():
         assert len(py_data["routes"]) >= 1
         assert all(r["corridor"] == "Argentina → Paraguay" for r in py_data["routes"])
 
-        # Atlas incrustado en Wizard y Workspaces + chips visuales de mercadería
+        # Mapa desactivado temporalmente de las vistas hasta v2; chips visuales de mercadería activos
         wiz = await ac.get("/radar/setup")
-        assert "wizAtlasShell" in wiz.text
-        assert "corridor_map.js" in wiz.text
+        assert wiz.status_code == 200
+        assert "wizAtlasShell" not in wiz.text
+        assert "corridor_map.js" not in wiz.text
 
         frt = await ac.get("/crosstrade/workspace?product=freight&corridor=Argentina+%E2%86%92+Paraguay")
         assert frt.status_code == 200
-        assert "frtAtlasShell" in frt.text
+        assert "frtAtlasShell" not in frt.text
         assert "ct-merc-chip" in frt.text
 
-        # 2. Cliente Mercotruck también accede al mapa FTL respetando su alcance
+        # 2. Cliente Mercotruck también accede al API FTL respetando su alcance y ve chips de mercadería
         m_login = await ac.post(
             "/login",
             data={"email": "mpalomino@mercotruck.com", "password": "Mercotruck2026!"},
@@ -542,7 +543,7 @@ async def test_corridor_map_routes_api_and_embedded_atlas():
         ac.cookies.set(COOKIE_AUTH_NAME, m_login.cookies[COOKIE_AUTH_NAME])
         dash = await ac.get("/dashboard")
         assert dash.status_code == 200
-        assert "dashAtlasShell" in dash.text
+        assert "dashAtlasShell" not in dash.text
         assert "ct-merc-chip" in dash.text
 
         map_merco = await ac.get("/api/v1/crosstrade/map-routes", params={"ftl_only": "true"})
