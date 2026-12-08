@@ -20,12 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.models.prospect import Prospect
 from app.domain.models.shipment import SofttradeShipment
 from app.domain.services.entity_linker import normalize_incoterm_code
-from app.domain.services.geo_service import get_coords
+from app.domain.services.geo_service import get_coords, get_border_coords
 from app.domain.services.crosstrade_intel import COUNTRY_FLAGS, format_corridor_badge
 from app.domain.services.merchandise_service import (
     VERTICAL_1_ALIMENTOS_CATEGORIES,
     VERTICAL_2_INDUSTRIA_CATEGORIES,
     get_category_vertical,
+    get_category_visual,
 )
 
 _WS_ROWS_CACHE: List[Dict[str, Any]] = []
@@ -1406,5 +1407,358 @@ async def build_freight_workspace(
             "seco_trucks_str": fmt_int_es(equip_trucks.get("SECO", 0)),
             "competitive_count": competitive_count,
             "target_val_str": f"USD {fmt_int_es(target_val)}/cam" if target_val else "",
+        },
+    }
+
+
+# =============================================================================
+# 4. CROSSTRADE CORRIDOR ATLAS — MAPA INTERACTIVO DE RUTAS, PASOS & MERCADERÍAS
+# =============================================================================
+CORRIDOR_COLORS: Dict[str, str] = {
+    "Argentina → Chile": "#0D9488",      # Petrol Teal
+    "Chile → Argentina": "#D97706",      # Warm Amber
+    "Argentina → Paraguay": "#2563EB",   # Cobalt Blue
+    "Paraguay → Argentina": "#E11D48",   # Coral Rose
+    "Argentina → Brasil": "#059669",     # Emerald
+    "Brasil → Argentina": "#7C3AED",     # Royal Violet
+    "Argentina → Uruguay": "#0284C7",    # Sky Blue
+    "Uruguay → Argentina": "#EA580C",    # Burnt Orange
+}
+
+
+def _corridor_color(corridor: str) -> str:
+    if corridor in CORRIDOR_COLORS:
+        return CORRIDOR_COLORS[corridor]
+    palette = ("#0D9488", "#2563EB", "#D97706", "#E11D48", "#059669", "#7C3AED")
+    return palette[abs(hash(corridor)) % len(palette)]
+
+
+def _normalize_map_city(city: str, country: str) -> str:
+    """Normaliza prefijos redundantes ('CLP - SANTIAGO' -> 'SANTIAGO', 'BS.AS. CAPITAL' -> 'BUENOS AIRES') para agrupar nodos limpios en el mapa."""
+    c = (city or "").strip().upper()
+    if not c or c in ("NO DISPONIBLE", "DESCONOCIDO", "N/D", "NAN"):
+        return (country or "ARGENTINA").upper()
+    for pref in ("CLP - ", "CL - ", "AR - ", "PY - ", "BRA - ", "UY - "):
+        if c.startswith(pref):
+            c = c[len(pref):].strip()
+    if "BS.AS" in c or c.startswith("BUENOS AIRES - ") or c == "OTROS ARGENTINA":
+        return "BUENOS AIRES"
+    if c.startswith("SANTA FE - ROSARIO"):
+        return "ROSARIO"
+    if c.startswith("CORDOBA - ") or c == "CÓRDOBA":
+        return "CORDOBA"
+    if c == "TUCUMÁN":
+        return "TUCUMAN"
+    if c == "BAHÍA BLANCA":
+        return "BAHIA BLANCA"
+    if c == "SAN NICOLÁS":
+        return "SAN NICOLAS"
+    if c == "PARANÁ":
+        return "PARANA"
+    if c == "NEUQUÉN":
+        return "NEUQUEN"
+    if c == "ENCARNACIÓN":
+        return "ENCARNACION"
+    if c == "ASUNCIÓN":
+        return "ASUNCION"
+    return c
+
+
+async def build_map_routes_payload(
+    db: AsyncSession,
+    *,
+    corridor: str = "TODOS",
+    origin_country: str = "TODOS",
+    destination_country: str = "TODOS",
+    fuente: str = "TODAS",
+    category: str = "TODAS",
+    equipment: str = "TODOS",
+    q: str = "",
+    ftl_only: bool = False,
+    allowed_countries: Optional[List[str]] = None,
+    limit: int = 42,
+) -> Dict[str, Any]:
+    """
+    Agrega rutas georreferenciadas reales (Origen → Paso Fronterizo → Destino) con volumen,
+    flete mediano, top mercaderías con ícono/color y top empresas para el Mapa Interactivo Leaflet.
+    """
+    all_rows = await _load_workspace_rows(db)
+
+    # Restricción multi-tenant por países habilitados (ej. Mercotruck)
+    if allowed_countries:
+        allowed_set = {c.strip().lower() for c in allowed_countries if c and c.strip()}
+        scoped_rows = [
+            r for r in all_rows
+            if r["orig_country"].lower() in allowed_set and r["dest_country"].lower() in allowed_set
+        ]
+    else:
+        scoped_rows = all_rows
+
+    if ftl_only:
+        scoped_rows = [r for r in scoped_rows if r["is_ftl"] and r["trucks"] > 0]
+
+    # Catálogo completo de corredores disponibles para el selector de colores del mapa
+    corr_summary_map: Dict[str, Dict[str, Any]] = {}
+    for r in scoped_rows:
+        ck = r["corridor"]
+        cs = corr_summary_map.setdefault(ck, {
+            "corridor": ck,
+            "origin_country": r["orig_country"],
+            "destination_country": r["dest_country"],
+            "fuentes": Counter(),
+            "color": _corridor_color(ck),
+            "flag_label": format_corridor_badge(r["orig_country"], r["dest_country"]),
+            "ops": 0,
+            "trucks": 0,
+            "fob": 0.0,
+            "routes_set": set(),
+        })
+        cs["ops"] += 1
+        cs["trucks"] += r["trucks"]
+        cs["fob"] += r["fob"]
+        cs["fuentes"][r["fuente"]] += 1
+
+    filtered = _filter_base_rows(
+        scoped_rows,
+        fuente=fuente,
+        category=category,
+        corridor=corridor,
+        origin_country=origin_country,
+        destination_country=destination_country,
+        q=q,
+        equipment=equipment,
+        default_vertical=None,
+    )
+
+    routes_agg: Dict[Tuple[str, str, str, str], Dict[str, Any]] = {}
+    borders_agg: Dict[str, Dict[str, Any]] = {}
+    global_cats: Counter = Counter()
+    total_ops = 0
+    total_trucks = 0
+    total_fob = 0.0
+
+    for r in filtered:
+        total_ops += 1
+        total_trucks += r["trucks"]
+        total_fob += r["fob"]
+        global_cats[r["category"]] += 1
+
+        orig_c = r["orig_country"]
+        dest_c = r["dest_country"]
+        o_node = _normalize_map_city(r["orig_city"], orig_c)
+        d_node = _normalize_map_city(r["dest_city"], dest_c)
+        b_node = (r["border"] or ("CLORINDA / JOSÉ FALCÓN" if "Paraguay" in (orig_c, dest_c) else "LOS LIBERTADORES")).strip().upper()
+        if "PINO HACHADO" in b_node:
+            b_node = "PINO HACHADO"
+        elif "SAMORE" in b_node or "SAMORÉ" in b_node:
+            b_node = "CARDENAL SAMORE"
+        elif "LIBERTADORES" in b_node:
+            b_node = "LOS LIBERTADORES"
+
+        r_key = (r["corridor"], o_node, d_node, b_node)
+        if r["corridor"] in corr_summary_map:
+            corr_summary_map[r["corridor"]]["routes_set"].add((o_node, d_node))
+
+        ra = routes_agg.setdefault(r_key, {
+            "corridor": r["corridor"],
+            "origin_country": orig_c,
+            "destination_country": dest_c,
+            "fuentes": Counter(),
+            "origin_city": o_node,
+            "dest_city": d_node,
+            "raw_origins": Counter(),
+            "raw_dests": Counter(),
+            "border_crossing": b_node,
+            "ops": 0,
+            "trucks": 0,
+            "fob": 0.0,
+            "kg": 0.0,
+            "fpt_samples": [],
+            "categories": Counter(),
+            "products": Counter(),
+            "brands": Counter(),
+            "companies": Counter(),
+            "equipments": Counter(),
+        })
+        ra["ops"] += 1
+        ra["trucks"] += r["trucks"]
+        ra["fob"] += r["fob"]
+        ra["kg"] += r["kg"]
+        ra["fuentes"][r["fuente"]] += 1
+        ra["raw_origins"][r["orig_city"]] += 1
+        ra["raw_dests"][r["dest_city"]] += 1
+        if 350.0 <= r["fpt"] <= 15000.0:
+            ra["fpt_samples"].append(r["fpt"])
+        ra["categories"][r["category"]] += 1
+        if r["product"] and r["product"] not in ("MERCADERIA GENERAL", "MERCADERÍA GENERAL"):
+            ra["products"][r["product"]] += 1
+        if r["brand"]:
+            ra["brands"][r["brand"]] += 1
+        ra["companies"][r["prospect_name"]] += 1
+        ra["equipments"][r["equipment"]] += max(1, r["trucks"])
+
+        ba = borders_agg.setdefault(b_node, {
+            "name": b_node,
+            "ops": 0,
+            "trucks": 0,
+            "fob": 0.0,
+            "corridors": Counter(),
+            "categories": Counter(),
+        })
+        ba["ops"] += 1
+        ba["trucks"] += r["trucks"]
+        ba["fob"] += r["fob"]
+        ba["corridors"][r["corridor"]] += 1
+        ba["categories"][r["category"]] += 1
+
+    # Serializar rutas con coordenadas verificadas
+    routes_out: List[Dict[str, Any]] = []
+    sorted_routes = sorted(
+        routes_agg.values(),
+        key=lambda x: (x["trucks"] if ftl_only else x["ops"], x["fob"]),
+        reverse=True,
+    )
+
+    def _valid_coords(c) -> Optional[Tuple[float, float]]:
+        if c and len(c) == 2 and c[0] is not None and c[1] is not None:
+            return (float(c[0]), float(c[1]))
+        return None
+
+    for idx_r, ra in enumerate(sorted_routes):
+        o_coords = _valid_coords(get_coords(ra["origin_city"])) or _valid_coords(get_coords(ra["origin_country"]))
+        d_coords = _valid_coords(get_coords(ra["dest_city"])) or _valid_coords(get_coords(ra["destination_country"]))
+        if not o_coords or not d_coords:
+            continue
+        # Evitar arcos degenerados de 0 km si origen y destino colapsan al mismo punto
+        if abs(o_coords[0] - d_coords[0]) < 0.03 and abs(o_coords[1] - d_coords[1]) < 0.03:
+            continue
+
+        b_coords = _valid_coords(get_border_coords(ra["border_crossing"]))
+        med_fpt = _median(ra["fpt_samples"])
+        top_fuente = ra["fuentes"].most_common(1)[0][0] if ra["fuentes"] else "IMPO"
+        raw_o = ra["raw_origins"].most_common(1)[0][0]
+        raw_d = ra["raw_dests"].most_common(1)[0][0]
+
+        top_cats = []
+        specific_cats = [(k, v) for k, v in ra["categories"].most_common() if k != "Otros"]
+        ordered_cats = specific_cats[:3]
+        if len(ordered_cats) < 3 and "Otros" in ra["categories"]:
+            ordered_cats.append(("Otros", ra["categories"]["Otros"]))
+        for c_name, c_cnt in ordered_cats:
+            vis = get_category_visual(c_name)
+            top_cats.append({
+                "name": c_name,
+                "icon": vis["icon"],
+                "bg": vis["bg"],
+                "fg": vis["fg"],
+                "border": vis["border"],
+                "ops": c_cnt,
+                "share_pct": round((c_cnt / max(1, ra["ops"])) * 100),
+            })
+
+        routes_out.append({
+            "id": f"rt-{idx_r + 1}",
+            "corridor": ra["corridor"],
+            "corridor_color": _corridor_color(ra["corridor"]),
+            "corridor_flag": format_corridor_badge(ra["origin_country"], ra["destination_country"]),
+            "origin_country": ra["origin_country"],
+            "destination_country": ra["destination_country"],
+            "fuente": top_fuente,
+            "origin_city": ra["origin_city"],
+            "dest_city": ra["dest_city"],
+            "raw_lane": f"{raw_o} → {raw_d}",
+            "border_crossing": ra["border_crossing"],
+            "origin_coords": [round(float(o_coords[0]), 4), round(float(o_coords[1]), 4)],
+            "border_coords": [round(float(b_coords[0]), 4), round(float(b_coords[1]), 4)] if b_coords else None,
+            "dest_coords": [round(float(d_coords[0]), 4), round(float(d_coords[1]), 4)],
+            "ops": ra["ops"],
+            "ops_str": fmt_int_es(ra["ops"]),
+            "trucks": ra["trucks"],
+            "trucks_str": fmt_int_es(ra["trucks"]),
+            "fob_usd": round(ra["fob"], 0),
+            "fob_str": fmt_usd_compact(ra["fob"]),
+            "tons_str": f"{fmt_int_es(ra['kg'] / 1000.0)} tn",
+            "med_fpt": round(med_fpt, 0),
+            "med_fpt_str": f"USD {fmt_int_es(med_fpt)}/cam" if med_fpt > 0 else "FOB / N/D",
+            "top_categories": top_cats,
+            "top_products": [x[0] for x in ra["products"].most_common(3)],
+            "top_brands": [x[0] for x in ra["brands"].most_common(3)],
+            "top_companies": [x[0] for x in ra["companies"].most_common(3)],
+            "equipments": {
+                "SECO": ra["equipments"].get("SECO", 0),
+                "FRIO": ra["equipments"].get("FRIO", 0),
+                "IMO": ra["equipments"].get("IMO", 0),
+            },
+        })
+        if len(routes_out) >= limit:
+            break
+
+    borders_out = []
+    for ba in sorted(borders_agg.values(), key=lambda x: x["ops"], reverse=True)[:12]:
+        bc = _valid_coords(get_border_coords(ba["name"]))
+        if not bc:
+            continue
+        top_bcats = []
+        b_specific = [(k, v) for k, v in ba["categories"].most_common() if k != "Otros"]
+        b_ordered = b_specific[:3]
+        if len(b_ordered) < 3 and "Otros" in ba["categories"]:
+            b_ordered.append(("Otros", ba["categories"]["Otros"]))
+        for c_name, c_cnt in b_ordered:
+            vis = get_category_visual(c_name)
+            top_bcats.append({"name": c_name, "icon": vis["icon"], "bg": vis["bg"], "fg": vis["fg"], "ops": c_cnt})
+        borders_out.append({
+            "name": ba["name"],
+            "coords": [round(float(bc[0]), 4), round(float(bc[1]), 4)],
+            "ops": ba["ops"],
+            "ops_str": fmt_int_es(ba["ops"]),
+            "trucks": ba["trucks"],
+            "trucks_str": fmt_int_es(ba["trucks"]),
+            "fob_str": fmt_usd_compact(ba["fob"]),
+            "corridors": [k for k, _ in ba["corridors"].most_common(3)],
+            "top_categories": top_bcats,
+        })
+
+    corridors_out = []
+    for cs in sorted(corr_summary_map.values(), key=lambda x: x["ops"], reverse=True):
+        corridors_out.append({
+            "corridor": cs["corridor"],
+            "origin_country": cs["origin_country"],
+            "destination_country": cs["destination_country"],
+            "fuente": cs["fuentes"].most_common(1)[0][0] if cs["fuentes"] else "IMPO",
+            "color": cs["color"],
+            "flag_label": cs["flag_label"],
+            "ops": cs["ops"],
+            "ops_str": fmt_int_es(cs["ops"]),
+            "trucks": cs["trucks"],
+            "trucks_str": fmt_int_es(cs["trucks"]),
+            "fob_str": fmt_usd_compact(cs["fob"]),
+            "routes_count": len(cs["routes_set"]),
+        })
+
+    top_global_cats = []
+    for c_name, c_cnt in global_cats.most_common(6):
+        vis = get_category_visual(c_name)
+        top_global_cats.append({
+            "name": c_name,
+            "icon": vis["icon"],
+            "bg": vis["bg"],
+            "fg": vis["fg"],
+            "border": vis["border"],
+            "ops": c_cnt,
+            "ops_str": fmt_int_es(c_cnt),
+        })
+
+    return {
+        "routes": routes_out,
+        "borders": borders_out,
+        "corridors": corridors_out,
+        "summary": {
+            "total_routes": len(routes_out),
+            "total_ops": total_ops,
+            "total_ops_str": fmt_int_es(total_ops),
+            "total_trucks": total_trucks,
+            "total_trucks_str": fmt_int_es(total_trucks),
+            "total_fob_str": fmt_usd_compact(total_fob),
+            "top_categories": top_global_cats,
         },
     }

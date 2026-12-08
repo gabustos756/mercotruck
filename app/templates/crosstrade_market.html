@@ -155,6 +155,19 @@
     </div>
   </form>
 
+  <!-- Interactive Corridor & Cargo Atlas -->
+  {% set atlas_id = 'mktAtlas' %}
+  {% set atlas_mode = 'market' %}
+  {% set atlas_form_id = 'ctMarketFilterForm' %}
+  {% set atlas_ftl_only = 'false' %}
+  {% set atlas_corridor = ws.filters.corridor %}
+  {% set atlas_orig_country = ws.filters.origin_country %}
+  {% set atlas_dest_country = ws.filters.destination_country %}
+  {% set atlas_fuente = ws.filters.fuente %}
+  {% set atlas_category = ws.filters.category %}
+  {% set atlas_q = ws.filters.q %}
+  {% include "partials/_corridor_map.html" %}
+
   <!-- Top Brands Ribbon -->
   {% if ws.top_brands %}
   <div class="ct-ribbon-card">
@@ -207,10 +220,11 @@
           <tr class="ct-row-main">
             <th scope="row" class="ct-col-company">
               <div class="ct-comp-name">{{ item.name }}</div>
+              {% set cvis = cat_visual(item.category) %}
               <div class="ct-comp-meta">
                 <span class="ct-badge-soft">{{ item.corridor_badge }}</span>
+                <span class="ct-merc-chip" style="background:{{ cvis.bg }};color:{{ cvis.fg }};border-color:{{ cvis.border }};"><span aria-hidden="true">{{ cvis.icon }}</span> {{ item.category }}</span>
                 <span class="ct-badge-soft">{{ item.role_badge }}</span>
-                <span>{{ item.category }}</span>
                 <span class="ct-mono">{{ item.tax_id }}</span>
               </div>
               <div class="ct-quick-links">

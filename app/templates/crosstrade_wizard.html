@@ -319,6 +319,14 @@
             </select>
           </div>
         </div>
+
+        <!-- Mapa Interactivo de Corredores en Paso 3 -->
+        {% set atlas_id = 'wizAtlas' %}
+        {% set atlas_mode = 'wizard' %}
+        {% set atlas_form_id = 'ctWizardLaunchForm' %}
+        {% set atlas_ftl_only = 'false' %}
+        {% set atlas_compact = true %}
+        {% include "partials/_corridor_map.html" %}
       </div>
 
       <!-- Parameters Grid -->
@@ -485,7 +493,7 @@
     }
   }
 
-  function applyStep3Corridor(corridor, orig, dest, fuente, btn) {
+  function applyStep3Corridor(corridor, orig, dest, fuente, btn, skipAtlasReload) {
     const inpCorr = document.getElementById('inpCorridor');
     const origSel = document.getElementById('wizOrigCountry');
     const destSel = document.getElementById('wizDestCountry');
@@ -498,6 +506,22 @@
       b.classList.toggle('active', b.dataset.corridor === (corridor || 'TODOS'));
     });
     updateLaunchSummary();
+    if (!skipAtlasReload && WIZ_STATE.step === 3 && typeof window.refreshCrossTradeAtlas === 'function') {
+      syncWizardAtlas();
+    }
+  }
+
+  function syncWizardAtlas() {
+    if (typeof window.refreshCrossTradeAtlas !== 'function') return;
+    window.refreshCrossTradeAtlas('wizAtlas', {
+      corridor: document.getElementById('inpCorridor')?.value || 'TODOS',
+      origin_country: document.getElementById('wizOrigCountry')?.value || 'TODOS',
+      destination_country: document.getElementById('wizDestCountry')?.value || 'TODOS',
+      fuente: document.getElementById('wizFuente')?.value || 'TODAS',
+      category: document.getElementById('wizCategory')?.value || 'TODAS',
+      equipment: document.getElementById('wizEquipment')?.value || 'TODOS',
+      q: document.getElementById('wizProductQuery')?.value?.trim() || '',
+    });
   }
 
   async function fetchLiveLookup(q) {
@@ -688,6 +712,9 @@
     });
     updateLaunchSummary();
     window.scrollTo(0, 0);
+    if (n === 3) {
+      setTimeout(() => syncWizardAtlas(), 120);
+    }
   }
 
   function updateLaunchSummary() {
@@ -727,13 +754,14 @@
           b.classList.toggle('active', b.dataset.corridor === corrVal);
         });
         updateLaunchSummary();
+        if (WIZ_STATE.step === 3) syncWizardAtlas();
       });
     }
   });
 
   ['wizCategory', 'wizProductQuery', 'wizFuente', 'wizEquipment'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('change', updateLaunchSummary);
+    if (el) el.addEventListener('change', () => { updateLaunchSummary(); if (WIZ_STATE.step === 3) syncWizardAtlas(); });
     if (el && el.tagName === 'INPUT') el.addEventListener('input', updateLaunchSummary);
   });
 

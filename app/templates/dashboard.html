@@ -335,13 +335,27 @@
     <button type="submit" class="btn-primary">
       Buscar clientes
     </button>
-    {% if filters.search or filters.origin or filters.destination or filters.product or filters.category != 'TODAS' or filters.equipment != 'TODOS' or filters.fuente != 'TODAS' or filters.match != 'TODOS' or filters.client_filter != 'NO_CLIENTES' or filters.min_trucks > 1 or filters.season != 'TODAS' or filters.period_month != 'TODOS' or filters.iso_week or filters.tariff_batch_id %}
+    {% if filters.search or filters.origin or filters.destination or filters.product or filters.category != 'TODAS' or filters.equipment != 'TODOS' or filters.fuente != 'TODAS' or filters.match != 'TODOS' or filters.client_filter != 'NO_CLIENTES' or filters.min_trucks > 1 or filters.season != 'TODAS' or filters.period_month != 'TODOS' or filters.iso_week or filters.tariff_batch_id or filters.corridor != 'TODOS' or filters.origin_country != 'TODOS' or filters.destination_country != 'TODOS' %}
       <a href="/dashboard" class="btn-ghost-reset" title="Limpiar filtros">
         Limpiar
       </a>
     {% endif %}
   </div>
 </form>
+
+<!-- Interactive Corridor & Cargo Atlas (Mercotruck) -->
+{% set atlas_id = 'dashAtlas' %}
+{% set atlas_mode = 'dashboard' %}
+{% set atlas_form_id = 'dashboardFilterForm' %}
+{% set atlas_ftl_only = 'true' %}
+{% set atlas_corridor = filters.corridor %}
+{% set atlas_orig_country = filters.origin_country %}
+{% set atlas_dest_country = filters.destination_country %}
+{% set atlas_fuente = filters.fuente %}
+{% set atlas_category = filters.category %}
+{% set atlas_equipment = filters.equipment %}
+{% set atlas_q = filters.search %}
+{% include "partials/_corridor_map.html" %}
 
 <!-- Main Decision Table -->
 <div class="table-card">
@@ -449,7 +463,9 @@
               </div>
             </td>
             <td class="td-mercaderia" data-label="Equipo & Mercadería">
+              {% set cvis = cat_visual(p.category) %}
               <div style="margin-bottom: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <span class="ct-merc-chip" style="background:{{ cvis.bg }};color:{{ cvis.fg }};border-color:{{ cvis.border }};"><span aria-hidden="true">{{ cvis.icon }}</span> {{ p.category }}</span>
                 <span class="eq-badge {% if p.equipment_type == 'FRIO' %}eq-badge-frio{% elif p.equipment_type == 'IMO' %}eq-badge-imo{% else %}eq-badge-seco{% endif %}"
                       data-calc-title="Clasificación de Equipo: {{ p.equipment_type }}"
                       data-calc-tip="Equipo requerido inferido por nomenclador y descripción de mercadería ({{ p.category }}). Compara tarifas estrictamente contra unidades {{ p.equipment_type }}."

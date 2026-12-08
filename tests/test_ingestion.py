@@ -486,3 +486,65 @@ async def test_admin_ingest_inspect_and_async_upload_flow():
             sync_db.commit()
         finally:
             sync_db.close()
+
+
+@pytest.mark.anyio
+async def test_corridor_map_routes_api_and_embedded_atlas():
+    """Verifica el endpoint /api/v1/crosstrade/map-routes (Chile + Paraguay, mercaderías visuales y fronteras) y el atlas en las vistas."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        # 1. Superadmin: mapa completo multi-país + filtro Paraguay
+        sa_login = await ac.post(
+            "/login",
+            data={"email": "admin@crosstrade.com", "password": "ggsolutions123"},
+            follow_redirects=False,
+        )
+        ac.cookies.set(COOKIE_AUTH_NAME, sa_login.cookies[COOKIE_AUTH_NAME])
+
+        map_all = await ac.get("/api/v1/crosstrade/map-routes")
+        assert map_all.status_code == 200
+        mdata = map_all.json()
+        assert len(mdata["routes"]) >= 10
+        assert len(mdata["borders"]) >= 2
+        corr_names = {c["corridor"] for c in mdata["corridors"]}
+        assert "Argentina → Chile" in corr_names
+        assert "Argentina → Paraguay" in corr_names
+        # Cada ruta debe traer coordenadas válidas y mercaderías con ícono + color
+        sample_r = mdata["routes"][0]
+        assert len(sample_r["origin_coords"]) == 2
+        assert len(sample_r["dest_coords"]) == 2
+        assert sample_r["corridor_color"].startswith("#")
+        assert len(sample_r["top_categories"]) >= 1
+        assert sample_r["top_categories"][0]["icon"]
+
+        map_py = await ac.get("/api/v1/crosstrade/map-routes", params={"corridor": "Argentina → Paraguay", "ftl_only": "true"})
+        assert map_py.status_code == 200
+        py_data = map_py.json()
+        assert len(py_data["routes"]) >= 1
+        assert all(r["corridor"] == "Argentina → Paraguay" for r in py_data["routes"])
+
+        # Atlas incrustado en Wizard y Workspaces + chips visuales de mercadería
+        wiz = await ac.get("/radar/setup")
+        assert "wizAtlasShell" in wiz.text
+        assert "corridor_map.js" in wiz.text
+
+        frt = await ac.get("/crosstrade/workspace?product=freight&corridor=Argentina+%E2%86%92+Paraguay")
+        assert frt.status_code == 200
+        assert "frtAtlasShell" in frt.text
+        assert "ct-merc-chip" in frt.text
+
+        # 2. Cliente Mercotruck también accede al mapa FTL respetando su alcance
+        m_login = await ac.post(
+            "/login",
+            data={"email": "mpalomino@mercotruck.com", "password": "Mercotruck2026!"},
+            follow_redirects=False,
+        )
+        ac.cookies.set(COOKIE_AUTH_NAME, m_login.cookies[COOKIE_AUTH_NAME])
+        dash = await ac.get("/dashboard")
+        assert dash.status_code == 200
+        assert "dashAtlasShell" in dash.text
+        assert "ct-merc-chip" in dash.text
+
+        map_merco = await ac.get("/api/v1/crosstrade/map-routes", params={"ftl_only": "true"})
+        assert map_merco.status_code == 200
+        assert len(map_merco.json()["routes"]) >= 5

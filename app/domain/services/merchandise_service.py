@@ -311,3 +311,45 @@ def extract_brand_from_raw_desc(raw_name: Optional[str]) -> Optional[str]:
         if len(candidate) >= 2 and candidate not in noise and not candidate.isdigit():
             return candidate[:28]
     return None
+
+
+# ── SISTEMA VISUAL DE MERCADERÍAS (Ícono + Paleta Semántica con alto contraste WCAG AA) ──
+CATEGORY_VISUALS: Dict[str, Dict[str, str]] = {
+    "Aceites y grasas":          {"icon": "🫒", "bg": "#FEF3C7", "fg": "#92400E", "border": "#FDE68A", "accent": "#D97706"},
+    "Cereales y harinas":        {"icon": "🌾", "bg": "#FEF9C3", "fg": "#854D0E", "border": "#FEF08A", "accent": "#CA8A04"},
+    "Azúcar y dulces":           {"icon": "🍬", "bg": "#FCE7F3", "fg": "#9D174D", "border": "#FBCFE8", "accent": "#DB2777"},
+    "Lácteos":                   {"icon": "🧀", "bg": "#EFF6FF", "fg": "#1D4ED8", "border": "#BFDBFE", "accent": "#2563EB"},
+    "Carnes y derivados":        {"icon": "🥩", "bg": "#FEE2E2", "fg": "#991B1B", "border": "#FECACA", "accent": "#DC2626"},
+    "Salmon y pesca":            {"icon": "🐟", "bg": "#E0F2FE", "fg": "#0369A1", "border": "#BAE6FD", "accent": "#0284C7"},
+    "Frutas y verduras":         {"icon": "🍎", "bg": "#DCFCE7", "fg": "#166534", "border": "#BBF7D0", "accent": "#16A34A"},
+    "Bebidas":                   {"icon": "🍷", "bg": "#F3E8FF", "fg": "#6B21A8", "border": "#E9D5FF", "accent": "#9333EA"},
+    "Yerba y infusiones":        {"icon": "🧉", "bg": "#ECFCCB", "fg": "#3F6212", "border": "#D9F99D", "accent": "#65A30D"},
+    "Pasta y panificados":       {"icon": "🍝", "bg": "#FFEDD5", "fg": "#9A3412", "border": "#FED7AA", "accent": "#EA580C"},
+    "Congelados y helados":      {"icon": "❄️", "bg": "#CFFAFE", "fg": "#155E75", "border": "#A5F3FC", "accent": "#0891B2"},
+    "Alimentación animal":       {"icon": "🐾", "bg": "#FEF3C7", "fg": "#78350F", "border": "#FDE68A", "accent": "#B45309"},
+    "Tabaco":                    {"icon": "🍂", "bg": "#FEF3C7", "fg": "#78350F", "border": "#FDE68A", "accent": "#B45309"},
+    "Plásticos y polímeros":     {"icon": "🧪", "bg": "#E0E7FF", "fg": "#3730A3", "border": "#C7D2FE", "accent": "#4F46E5"},
+    "Químicos industriales":     {"icon": "⚗️", "bg": "#FAE8FF", "fg": "#86198F", "border": "#F5D0FE", "accent": "#C026D3"},
+    "Combustibles y gas":        {"icon": "⛽", "bg": "#FFEDD5", "fg": "#9A3412", "border": "#FED7AA", "accent": "#EA580C"},
+    "Metales y siderurgia":      {"icon": "🔩", "bg": "#E2E8F0", "fg": "#1E293B", "border": "#CBD5E1", "accent": "#475569"},
+    "Papel y cartón":            {"icon": "📦", "bg": "#FEF3C7", "fg": "#92400E", "border": "#FDE68A", "accent": "#D97706"},
+    "Vehículos y autopartes":    {"icon": "🚗", "bg": "#DBEAFE", "fg": "#1E40AF", "border": "#BFDBFE", "accent": "#2563EB"},
+    "Vidrio y cerámica":         {"icon": "🏺", "bg": "#F1F5F9", "fg": "#334155", "border": "#CBD5E1", "accent": "#64748B"},
+    "Materiales construcción":   {"icon": "🧱", "bg": "#FEE2E2", "fg": "#9A3412", "border": "#FECACA", "accent": "#C2410C"},
+    "Madera y corcho":           {"icon": "🪵", "bg": "#FEF3C7", "fg": "#78350F", "border": "#FDE68A", "accent": "#B45309"},
+    "Minerales y fertilizantes": {"icon": "⛏️", "bg": "#CCFBF1", "fg": "#115E59", "border": "#99F6E4", "accent": "#0D9488"},
+    "Farmacia y salud":          {"icon": "💊", "bg": "#DCFCE7", "fg": "#15803D", "border": "#BBF7D0", "accent": "#16A34A"},
+    "Envases y embalajes":       {"icon": "🥡", "bg": "#F1F5F9", "fg": "#334155", "border": "#CBD5E1", "accent": "#475569"},
+    "Textil y calzado":          {"icon": "👕", "bg": "#FCE7F3", "fg": "#9D174D", "border": "#FBCFE8", "accent": "#DB2777"},
+    "Electrónica":               {"icon": "🔌", "bg": "#DBEAFE", "fg": "#1D4ED8", "border": "#BFDBFE", "accent": "#2563EB"},
+    "Maquinaria y equipos":      {"icon": "⚙️", "bg": "#E2E8F0", "fg": "#1E293B", "border": "#CBD5E1", "accent": "#334155"},
+    "Otros":                     {"icon": "📋", "bg": "#F1F5F9", "fg": "#475569", "border": "#E2E8F0", "accent": "#64748B"},
+}
+
+
+def get_category_visual(category: Optional[str]) -> Dict[str, str]:
+    """Devuelve ícono y paleta semántica de una categoría de mercadería para chips y mapa."""
+    cat = (category or "Otros").strip()
+    if cat in CATEGORY_VISUALS:
+        return CATEGORY_VISUALS[cat]
+    return CATEGORY_VISUALS["Otros"]

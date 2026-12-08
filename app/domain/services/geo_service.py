@@ -418,6 +418,52 @@ def pasos_coinciden(paso1: str, paso2: str) -> bool:
         return True
     return p1 in p2 or p2 in p1
 
+BORDER_COORDS = {
+    "LOS LIBERTADORES": (-32.825, -70.072),
+    "LIBERTADORES": (-32.825, -70.072),
+    "CRISTO REDENTOR": (-32.825, -70.072),
+    "CARDENAL SAMORE": (-40.717, -71.945),
+    "SAMORE": (-40.717, -71.945),
+    "PINO HACHADO": (-38.662, -70.903),
+    "JAMA": (-23.235, -67.072),
+    "SICO": (-23.848, -67.256),
+    "AGUA NEGRA": (-30.193, -69.825),
+    "PEHUENCHE": (-35.983, -70.402),
+    "SAN SEBASTIAN": (-53.318, -68.606),
+    "INTEGRACION AUSTRAL": (-52.142, -69.512),
+    "MONTE AYMOND": (-52.142, -69.512),
+    "DOROTEA": (-51.585, -72.349),
+    "CLORINDA / JOSE FALCON": (-25.270, -57.716),
+    "JOSE FALCON": (-25.258, -57.711),
+    "CLORINDA / ITA ENRAMADA": (-25.351, -57.643),
+    "ITA ENRAMADA": (-25.351, -57.643),
+    "POSADAS / ENCARNACION": (-27.367, -55.882),
+    "ENCARNACION": (-27.330, -55.866),
+    "IGUAZU / CIUDAD DEL ESTE": (-25.510, -54.602),
+    "CIUDAD DEL ESTE": (-25.509, -54.611),
+    "PASO DE LOS LIBRES": (-29.736, -57.089),
+    "URUGUAIANA": (-29.755, -57.088),
+    "SANTO TOME": (-28.546, -56.043),
+    "FRAY BENTOS": (-33.116, -58.300),
+}
+
+
+def get_border_coords(border_name: str):
+    """Resuelve coordenadas exactas (lat, lon) de un paso fronterizo."""
+    if not border_name:
+        return None
+    u = _norm_geo(border_name)
+    if u in BORDER_COORDS:
+        return BORDER_COORDS[u]
+    for key, coords in BORDER_COORDS.items():
+        if key in u or u in key:
+            return coords
+    fallback = get_coords(border_name)
+    if fallback and fallback[0] is not None and fallback[1] is not None:
+        return fallback
+    return None
+
+
 def resolve_paraguay_border_crossing(aduana: str) -> str:
     """Mapea aduanas y puertos secos paraguayos al paso fronterizo físico con Argentina."""
     u = _norm_geo(aduana)

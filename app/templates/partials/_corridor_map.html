@@ -1,0 +1,84 @@
+{# Reusable Interactive CrossTrade Corridor Atlas (Leaflet USD 0)
+   Expected optional variables:
+     - atlas_id: unique DOM id prefix (default 'ctAtlas')
+     - atlas_mode: 'wizard' | 'market' | 'supply' | 'freight' | 'dashboard'
+     - atlas_form_id: ID of the main filter form to sync bidirectionally
+     - atlas_ftl_only: 'true' | 'false'
+     - atlas_corridor: initial corridor filter
+     - atlas_orig_country: initial origin_country filter
+     - atlas_dest_country: initial destination_country filter
+     - atlas_fuente: initial fuente filter
+     - atlas_category: initial category filter
+     - atlas_equipment: initial equipment filter
+     - atlas_q: initial search query
+     - atlas_compact: bool (true in Wizard Step 3)
+#}
+{% set _aid = atlas_id|default('ctAtlas') %}
+{% set _mode = atlas_mode|default('freight') %}
+{% set _compact = atlas_compact|default(false) %}
+
+<section
+  class="ct-atlas-shell {% if _compact %}ct-atlas-compact{% endif %}"
+  id="{{ _aid }}Shell"
+  data-atlas-id="{{ _aid }}"
+  data-mode="{{ _mode }}"
+  data-form-id="{{ atlas_form_id|default('') }}"
+  data-ftl-only="{{ atlas_ftl_only|default('false') }}"
+  data-corridor="{{ atlas_corridor|default('TODOS') }}"
+  data-orig-country="{{ atlas_orig_country|default('TODOS') }}"
+  data-dest-country="{{ atlas_dest_country|default('TODOS') }}"
+  data-fuente="{{ atlas_fuente|default('TODAS') }}"
+  data-category="{{ atlas_category|default('TODAS') }}"
+  data-equipment="{{ atlas_equipment|default('TODOS') }}"
+  data-q="{{ atlas_q|default('') }}"
+  aria-label="Mapa interactivo de corredores, rutas y mercaderías"
+>
+  <div class="ct-atlas-head">
+    <div class="ct-atlas-head-copy">
+      <div class="ct-atlas-kicker">
+        <span class="ct-atlas-dot" aria-hidden="true"></span>
+        <span>ATLAS DE CORREDORES &amp; MERCADERÍAS · FILTRO VISUAL EN VIVO</span>
+      </div>
+      <div class="ct-atlas-title-row">
+        <h2 class="ct-atlas-title">Rutas Reales, Pasos Fronterizos &amp; Carga por Corredor</h2>
+        <span class="ct-atlas-summary" id="{{ _aid }}Summary">Cargando rutas...</span>
+      </div>
+    </div>
+    <div class="ct-atlas-head-actions">
+      <button type="button" class="ct-atlas-btn-ghost" id="{{ _aid }}ResetBtn" style="display:none;">
+        ↺ Ver todos los corredores
+      </button>
+      <button type="button" class="ct-atlas-btn-ghost" id="{{ _aid }}ToggleBtn" aria-expanded="true">
+        ▾ Ocultar mapa
+      </button>
+    </div>
+  </div>
+
+  <!-- Legend / Quick Corridor Color Selector -->
+  <div class="ct-atlas-legend-bar" id="{{ _aid }}LegendBar">
+    <span class="ct-atlas-legend-lbl">Corredores por color:</span>
+    <div class="ct-atlas-legend-pills" id="{{ _aid }}CorridorPills"></div>
+  </div>
+
+  <!-- Map + Interactive Route & Merchandise Sidebar -->
+  <div class="ct-atlas-body" id="{{ _aid }}Body">
+    <div class="ct-atlas-grid">
+      <div class="ct-atlas-map-wrap">
+        <div class="ct-atlas-canvas" id="{{ _aid }}Canvas"></div>
+        <!-- Floating Selected Route Card -->
+        <div class="ct-atlas-selected hidden" id="{{ _aid }}SelectedCard"></div>
+      </div>
+
+      <aside class="ct-atlas-sidebar" aria-label="Selector interactivo de rutas">
+        <div class="ct-atlas-side-head">
+          <strong>Rutas activas en mapa</strong>
+          <span id="{{ _aid }}RouteCount">0 rutas</span>
+        </div>
+        <div class="ct-atlas-cargo-strip" id="{{ _aid }}CargoStrip"></div>
+        <div class="ct-atlas-route-list" id="{{ _aid }}RouteList">
+          <div class="ct-atlas-empty">Cargando corredores georreferenciados...</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>

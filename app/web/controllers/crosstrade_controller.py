@@ -22,6 +22,7 @@ from app.domain.services.crosstrade_workspace import (
     build_market_workspace,
     build_supply_workspace,
     build_freight_workspace,
+    build_map_routes_payload,
 )
 from app.web.jinja import templates
 
@@ -71,6 +72,47 @@ async def crosstrade_entity_lookup(
 
     results = await search_crosstrade_entities(db, q=q, limit=limit, corridor=corridor)
     return {"query": q, "corridor": corridor, "count": len(results), "results": results}
+
+
+@router.get("/api/v1/crosstrade/map-routes", response_class=JSONResponse)
+async def crosstrade_map_routes(
+    corridor: str = Query("TODOS"),
+    origin_country: str = Query("TODOS"),
+    destination_country: str = Query("TODOS"),
+    fuente: str = Query("TODAS"),
+    category: str = Query("TODAS"),
+    equipment: str = Query("TODOS"),
+    q: str = Query(""),
+    ftl_only: bool = Query(False),
+    limit: int = Query(42, ge=5, le=80),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Devuelve las rutas georreferenciadas reales (Origen -> Paso Fronterizo -> Destino),
+    volumen FTL/FOB, flete mediano y mercadería predominante con ícono/color para el Mapa Interactivo.
+    Respeta automáticamente el alcance de países (`data_scope.countries`) para clientes privados.
+    """
+    allowed_countries = None
+    if not can_access_crosstrade_verticals(current_user):
+        comp = getattr(current_user, "company", None)
+        comp_rules = (comp.rules if comp else {}) or {}
+        allowed_countries = comp_rules.get("data_scope", {}).get("countries") or ["Argentina", "Chile", "Paraguay"]
+
+    payload = await build_map_routes_payload(
+        db,
+        corridor=corridor,
+        origin_country=origin_country,
+        destination_country=destination_country,
+        fuente=fuente,
+        category=category,
+        equipment=equipment,
+        q=q,
+        ftl_only=ftl_only,
+        allowed_countries=allowed_countries,
+        limit=limit,
+    )
+    return payload
 
 
 @router.get("/crosstrade/workspace", response_class=HTMLResponse)
