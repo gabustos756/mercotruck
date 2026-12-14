@@ -257,11 +257,12 @@ async def test_crosstrade_maria_and_three_verticals():
         assert "Sin clientes pisados" not in sup_res.text
         assert "Softtrade" not in sup_res.text
 
-        # Workspace 3: CrossTrade Freight (Transporte FTL, Frío, IMO, Incoterms & Retornos)
+        # Workspace 3: CrossTrade Freight (Transporte FTL, Competencia, Nuevos Mercados, Incoterms & Retornos)
         frt_res = await ac.get("/crosstrade/workspace?product=freight&target_price=2200&client_name=Transporte+Demo")
         assert frt_res.status_code == 200
         assert "ct-ws-freight" in frt_res.text
-        assert "Radar Logístico FTL, Flota Especial &amp; Retornos" in frt_res.text
+        assert "Radar Logístico FTL, Competencia &amp; Nuevos Mercados" in frt_res.text
+        assert "Competencia de transportistas activos" in frt_res.text
         assert "Quién Paga el Flete" in frt_res.text
         assert "Cuentas Ganables vs." in frt_res.text
         assert "Sin clientes pisados" not in frt_res.text

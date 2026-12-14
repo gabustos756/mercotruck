@@ -29,9 +29,9 @@
   <!-- Product Header -->
   <header class="ct-ws-header">
     <div>
-      <h1 class="ct-ws-title">Radar Logístico FTL, Flota Especial &amp; Retornos</h1>
+      <h1 class="ct-ws-title">Radar Logístico FTL, Competencia &amp; Nuevos Mercados</h1>
       <p class="ct-ws-sub">
-        Detectá dadores reales de camión completo (<strong>Seco, Frío e IMO</strong>), verificá <strong>quién paga el flete por Incoterm</strong>, qué transportistas operan hoy cada cuenta y compará contra tu tarifa objetivo.
+        Tanto si ya operás como si querés <strong>introducirte en Chile o Paraguay</strong>: auditá toda la <strong>competencia de transportistas</strong>, conocé el <strong>valor real de cada camión</strong>, detectá dadores (<strong>Seco, Frío e IMO</strong>) y verificá quién paga el flete por Incoterm.
       </p>
     </div>
     <div class="ct-ws-dir-toggle" role="group" aria-label="Sentido de tráfico">
@@ -47,9 +47,9 @@
   <!-- 4 Freight-Only KPI Cards -->
   <section class="ct-kpi-strip" aria-label="Indicadores de transporte y flota">
     <article class="ct-kpi-card ct-kpi-accent">
-      <div class="ct-kpi-label">Dadores de Carga FTL Activos</div>
-      <div class="ct-kpi-val">{{ ws.kpis.total_companies_str }}</div>
-      <div class="ct-kpi-meta">{{ ws.kpis.total_trucks_str }} camiones completos · {{ ws.kpis.backhaul_trucks_str }} retornos</div>
+      <div class="ct-kpi-label">Dadores &amp; Competencia en Mercado</div>
+      <div class="ct-kpi-val">{{ ws.kpis.total_companies_str }} dadores</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.total_trucks_str }} camiones · <strong>{{ ws.kpis.total_carriers_str }} transportistas</strong> compitiendo</div>
     </article>
 
     <article class="ct-kpi-card">
@@ -179,6 +179,28 @@
         <strong>{{ ln.lane }}</strong>
         <span>{{ ln.med_fpt_str }}</span>
         <small>{{ ln.trucks_str }} camiones</small>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Top Competitor Carriers Ribbon -->
+  {% if ws.top_carriers %}
+  <div class="ct-ribbon-card">
+    <div class="ct-ribbon-head">
+      <span>🏆 Competencia de transportistas activos en este mercado ({{ ws.kpis.total_carriers_str }} empresas · click para ver sus dadores y tarifas):</span>
+      {% if ws.filters.q %}
+        <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&fuente={{ ws.filters.fuente }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&lane={{ ws.filters.lane|urlencode }}&target_price={{ ws.filters.target_price }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}" class="ct-ribbon-clear">✕ Ver toda la competencia</a>
+      {% endif %}
+    </div>
+    <div class="ct-ribbon-pills">
+      {% for cr in ws.top_carriers %}
+      <a href="/crosstrade/workspace?product=freight&objective={{ ws.objective }}&category={{ ws.filters.category|urlencode }}&corridor={{ ws.filters.corridor|urlencode }}&origin_country={{ ws.filters.origin_country|urlencode }}&destination_country={{ ws.filters.destination_country|urlencode }}&q={{ '' if cr.active else cr.name|urlencode }}&fuente={{ ws.filters.fuente }}&equipment={{ ws.filters.equipment }}&payer_filter={{ ws.filters.payer_filter }}&lane={{ ws.filters.lane|urlencode }}&target_price={{ ws.filters.target_price }}{% if ws.client_name %}&client_name={{ ws.client_name|urlencode }}{% endif %}"
+         class="ct-ribbon-pill {% if cr.active %}active{% endif %}">
+        <strong>{{ cr.name }}</strong>
+        <span>{{ cr.med_fpt_str }}</span>
+        <small>{{ cr.trucks_str }} cam · {{ cr.clients_count }} dadores</small>
       </a>
       {% endfor %}
     </div>

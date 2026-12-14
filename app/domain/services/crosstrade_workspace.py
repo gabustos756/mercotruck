@@ -1145,7 +1145,10 @@ async def build_freight_workspace(
     backhaul_trucks = 0
     equip_trucks: Counter = Counter()
     lane_stats: Dict[str, Dict[str, Any]] = {}
+    carrier_stats: Dict[str, Dict[str, Any]] = {}
     by_prospect: Dict[int, Dict[str, Any]] = {}
+
+    _CARRIER_SKIP = {"", "-", "—", "N/D", "NO DECLARADO", "NO DISPONIBLE", "SIN INFORMACION", "SIN INFORMACIÓN", "DESCONOCIDO", "OTROS"}
 
     for r in filtered:
         total_trucks += r["trucks"]
@@ -1166,6 +1169,19 @@ async def build_freight_workspace(
         ls["trucks"] += r["trucks"]
         if 350.0 <= r["fpt"] <= 15000.0:
             ls["fpt_samples"].append(r["fpt"])
+
+        c_name_clean = (r["carrier"] or "").strip()
+        if c_name_clean and c_name_clean.upper() not in _CARRIER_SKIP:
+            cs = carrier_stats.setdefault(c_name_clean, {
+                "name": c_name_clean,
+                "trucks": 0,
+                "clients": set(),
+                "fpt_samples": [],
+            })
+            cs["trucks"] += r["trucks"]
+            cs["clients"].add(r["prospect_id"])
+            if 350.0 <= r["fpt"] <= 15000.0:
+                cs["fpt_samples"].append(r["fpt"])
 
         pa = by_prospect.setdefault(r["prospect_id"], {
             "id": r["prospect_id"],
@@ -1238,6 +1254,19 @@ async def build_freight_workspace(
             "med_fpt_str": f"USD {fmt_int_es(l_med)}/cam" if l_med > 0 else "—",
             "fuente": ls["fuente"],
             "active": ls["lane"] == (lane or "").strip().upper(),
+        })
+
+    q_clean_up = (q or "").strip().upper()
+    top_carriers = []
+    for cs in sorted(carrier_stats.values(), key=lambda x: (x["trucks"], len(x["clients"])), reverse=True)[:8]:
+        c_med = _median(cs["fpt_samples"])
+        top_carriers.append({
+            "name": cs["name"],
+            "trucks_str": fmt_int_es(cs["trucks"]),
+            "clients_count": len(cs["clients"]),
+            "med_fpt_str": f"USD {fmt_int_es(c_med)}/cam" if c_med > 0 else "—",
+            "share_pct": round((cs["trucks"] / max(1, total_trucks)) * 100, 1),
+            "active": bool(q_clean_up and q_clean_up == cs["name"].upper()),
         })
 
     items: List[Dict[str, Any]] = []
@@ -1361,6 +1390,7 @@ async def build_freight_workspace(
     paged_items = items[(page - 1) * per_page : page * per_page]
 
     objective_labels = {
+        "abrir_mercado": "Abrir Nuevo Mercado & Auditar Competencia",
         "dadores_ftl": "Captar Dadores de Carga FTL",
         "retornos_backhaul": "Conseguir Cargas de Retorno (EXPO)",
         "cargas_especiales": "Flota Especializada (Frío / IMO)",
@@ -1377,6 +1407,7 @@ async def build_freight_workspace(
         "page": page,
         "total_pages": total_pages,
         "top_lanes": top_lanes,
+        "top_carriers": top_carriers,
         "categories": all_categories,
         "corridors": all_corridors,
         "origin_countries": all_orig_countries,
@@ -1397,6 +1428,7 @@ async def build_freight_workspace(
         },
         "kpis": {
             "total_companies_str": fmt_int_es(total_items),
+            "total_carriers_str": fmt_int_es(len(carrier_stats)),
             "total_trucks_str": fmt_int_es(total_trucks),
             "med_fpt_str": f"USD {fmt_int_es(med_fpt)}/cam" if med_fpt > 0 else "—",
             "range_fpt_str": f"P25: USD {fmt_int_es(p25_fpt)} · P75: USD {fmt_int_es(p75_fpt)}" if p75_fpt > 0 else "—",

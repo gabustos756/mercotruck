@@ -231,14 +231,14 @@
           <span class="ct-prod-rec-badge hidden" id="recBadge-freight">★ Recomendado</span>
         </div>
         <h3>CrossTrade Freight</h3>
-        <div class="ct-prod-audience">Empresas de Transporte, Frío &amp; Forwarders</div>
-        <p>Diseñado para <strong>empresas de logística internacional</strong> que buscan dadores de carga reales (FTL Seco, Frío, IMO) y cargas de retorno para no volver vacíos.</p>
+        <div class="ct-prod-audience">Transportistas, Operadores &amp; Expansión a Nuevos Mercados</div>
+        <p>Ideal tanto para <strong>empresas de logística activas</strong> como para quien quiere <strong>introducirse en un nuevo mercado</strong> (Chile, Paraguay y próximos países): auditá la competencia, tarifas reales por camión y dadores de carga.</p>
         <ul class="ct-prod-bullets">
-          <li>Quién paga el flete (Incoterm) y origen real de planta</li>
-          <li>Volumen de camiones/mes y 100% de transportistas</li>
-          <li>Cruce contra tarifas propias y contacto Google Maps</li>
+          <li>Mapa de <strong>transportistas competidores</strong> y cuota por corredor</li>
+          <li>Valor real del camión (<strong>USD/camión</strong>) y quién paga el flete</li>
+          <li>Dadores FTL (Seco, Frío, IMO), retornos y contacto directo</li>
         </ul>
-        <div class="ct-prod-foot">Layout: Radar Logístico &amp; Tarifas</div>
+        <div class="ct-prod-foot">Layout: Radar Logístico, Competencia &amp; Tarifas</div>
       </div>
     </div>
 
@@ -418,12 +418,13 @@
     },
     freight: {
       name: 'CrossTrade Freight',
-      heading: 'Paso 3 · Parámetros de Flota, Corredor y Tarifas',
-      subheading: 'Definí la flota del operador logístico y el sentido de tráfico para encontrar dadores de carga FTL.',
+      heading: 'Paso 3 · Parámetros de Flota, Nuevo Mercado y Competencia',
+      subheading: 'Elegí el corredor o mercado objetivo (Chile, Paraguay o todos) para auditar competidores, tarifas por camión y dadores de carga.',
       priceLabel: 'Tarifa propia de referencia (USD/camión · opcional)',
       pricePlaceholder: 'Ej. 2400 USD/camión',
       showEquipment: true,
       objectives: [
+        { id: 'abrir_mercado', icon: '🌎', title: 'Abrir Nuevo Mercado & Competencia', desc: 'Radiografía para entrar a Chile o Paraguay: quiénes compiten, a cuánto cobran el camión y qué dadores hay.' },
         { id: 'dadores_ftl', icon: '🚛', title: 'Captar Dadores de Carga FTL', desc: 'Ver empresas de camión completo, quién paga el flete y qué transportistas usan hoy.' },
         { id: 'retornos_backhaul', icon: '🔄', title: 'Conseguir Cargas de Retorno (EXPO)', desc: 'Enfocar en exportaciones de retorno (Chile/Paraguay → Argentina) para eliminar viajes vacíos.' },
         { id: 'cargas_especiales', icon: '❄️', title: 'Flota Especializada (Frío / IMO)', desc: 'Filtrar operaciones refrigeradas o peligrosas de mayor margen por camión.' },
