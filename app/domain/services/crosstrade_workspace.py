@@ -1428,6 +1428,7 @@ async def build_freight_workspace(
         },
         "kpis": {
             "total_companies_str": fmt_int_es(total_items),
+            "total_carriers_int": len(carrier_stats),
             "total_carriers_str": fmt_int_es(len(carrier_stats)),
             "total_trucks_str": fmt_int_es(total_trucks),
             "med_fpt_str": f"USD {fmt_int_es(med_fpt)}/cam" if med_fpt > 0 else "—",

@@ -49,7 +49,7 @@
     <article class="ct-kpi-card ct-kpi-accent">
       <div class="ct-kpi-label">Dadores &amp; Competencia en Mercado</div>
       <div class="ct-kpi-val">{{ ws.kpis.total_companies_str }} dadores</div>
-      <div class="ct-kpi-meta">{{ ws.kpis.total_trucks_str }} camiones · <strong>{{ ws.kpis.total_carriers_str }} transportistas</strong> compitiendo</div>
+      <div class="ct-kpi-meta">{{ ws.kpis.total_trucks_str }} camiones{% if ws.kpis.total_carriers_int %} · <strong>{{ ws.kpis.total_carriers_str }} transportistas</strong> compitiendo{% else %} · rutas y pasos fronterizos auditados{% endif %}</div>
     </article>
 
     <article class="ct-kpi-card">
